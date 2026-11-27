@@ -41,8 +41,13 @@
 #                  uncommitted changes and re-runs VERIFY — it must go red, and
 #                  the stash must always be popped back (the 09:25 incident's
 #                  lesson: never let a check strand the working tree)
+#   verify-stamp   the turn-end guard's shell half: a passing verify writes
+#                  .verify-stamp (the working-tree fingerprint the workflow
+#                  plugin recomputes); the fingerprint must move with HEAD,
+#                  tracked content, the untracked set, and untracked content;
+#                  a non-git project degrades to WARN, never a crash
 #
-# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|all]
+# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|verify-stamp|all]
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -1142,6 +1147,163 @@ EOF
   FIX_REVERT_ROOT=""
 }
 
+# ----------------------------------------------------------- verify-stamp ---
+# The shell half of the turn-end guard (TASK-012): a passing verify stamps the
+# exact working-tree fingerprint the workflow plugin's turn-stopping guard
+# recomputes. The recipe is
+#   sha256( HEAD sha + status --porcelain=v1 + diff HEAD --binary
+#          + hash-object of every untracked, non-ignored file )
+# so the fingerprint must move with HEAD, tracked content, the untracked set,
+# and untracked content — and stay put when only ignored files (.growing/)
+# change. A non-git project degrades to WARN / FAIL, never a crash.
+case_verify_stamp() {
+  echo "==> verify-stamp: verify 印记 = 工作区指纹（回合收尾守卫的 shell 半边）"
+  local dir plan stamp node_stamp
+  dir="$TMP/verify-stamp-proj"
+  rm -rf "$dir"
+  mkdir -p "$dir/.growing"
+  plan="$dir/.growing/plan.md"
+  stamp="$dir/.growing/.verify-stamp"
+
+  cat >"$plan" <<EOF
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-10-09 -->
+<!-- SPRINT: SPRINT-FIX -->
+<!-- ACTIVE: TASK-001 -->
+<!-- VERIFY: bash -c "exit 0" -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | a | P0 | 🔧 | bash -c "exit 0" | lib.js |
+
+**执行顺序**: \`TASK-001\`
+EOF
+
+  # .growing/ is gitignored — like a real project — so the stamp file itself
+  # never enters the fingerprint (it would make the stamp self-referential).
+  printf '.growing/\n' >"$dir/.gitignore"
+  printf 'const v = 1\n' >"$dir/lib.js"
+  git -C "$dir" init -q
+  git -C "$dir" add .gitignore lib.js
+  git -C "$dir" -c user.name=fixture -c user.email=fixture@planrun.local commit -qm baseline
+
+  # helper: read the .hash field out of a written stamp (validates JSON shape).
+  stamp_hash() {
+    node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(!j.head||!j.hash||!j.at||!j.task){console.error("BADSTAMP");process.exit(2)};process.stdout.write(j.hash)' "$1" 2>/dev/null
+  }
+  fp() { run_guard "$plan" fingerprint; printf '%s' "$OUT"; }
+
+  # 1) fingerprint is deterministic on an unchanged tree
+  local h0 h0b
+  h0="$(fp)"
+  h0b="$(fp)"
+  if [[ -n "$h0" && "$h0" == "$h0b" ]]; then
+    pass "verify-stamp: 未变动树 → 指纹稳定（${h0:0:12}…）"
+  else
+    fail "verify-stamp: 指纹不稳定：$h0 vs $h0b"
+  fi
+
+  # 2) verify-stamp writes a stamp whose hash == current fingerprint
+  run_guard "$plan" verify-stamp
+  node_stamp="$(stamp_hash "$stamp")"
+  if [[ "$RC" -eq 0 && -f "$stamp" && "$node_stamp" == "$h0" ]]; then
+    pass "verify-stamp: 手写印记 → hash == 当前指纹（四字段齐全）"
+  else
+    fail "verify-stamp: 手写印记失败（rc=${RC} · stamp=${node_stamp:-无} · fp=${h0}）：$OUT"
+  fi
+
+  # 3) tracked-file change moves the fingerprint
+  local h1
+  printf 'const v = 2\n' >"$dir/lib.js"
+  h1="$(fp)"
+  if [[ -n "$h1" && "$h1" != "$h0" ]]; then
+    pass "verify-stamp: 已跟踪文件改动 → 指纹移动"
+  else
+    fail "verify-stamp: 已跟踪改动未移动指纹：$h0 vs $h1"
+  fi
+
+  # 4) re-stamp after the change → new stamp hash == new fingerprint
+  run_guard "$plan" verify-stamp
+  node_stamp="$(stamp_hash "$stamp")"
+  if [[ "$RC" -eq 0 && "$node_stamp" == "$h1" ]]; then
+    pass "verify-stamp: 改动后重打印记 → hash == 新指纹"
+  else
+    fail "verify-stamp: 改动后印记不一致（stamp=${node_stamp:-无} · fp=$h1）"
+  fi
+
+  # 5) a NEW untracked file moves the fingerprint
+  local h2
+  printf 'const w = 1\n' >"$dir/new.js"
+  h2="$(fp)"
+  if [[ -n "$h2" && "$h2" != "$h1" ]]; then
+    pass "verify-stamp: 新增未跟踪文件 → 指纹移动（hash-object 纳入）"
+  else
+    fail "verify-stamp: 未跟踪新文件未移动指纹：$h1 vs $h2"
+  fi
+
+  # 6) changing an untracked file's CONTENT moves the fingerprint
+  local h3
+  printf 'const w = 2\n' >"$dir/new.js"
+  h3="$(fp)"
+  if [[ -n "$h3" && "$h3" != "$h2" ]]; then
+    pass "verify-stamp: 未跟踪文件内容改动 → 指纹移动"
+  else
+    fail "verify-stamp: 未跟踪内容改动未移动指纹：$h2 vs $h3"
+  fi
+
+  # 7) HEAD moves (commit) → fingerprint moves even on a now-clean tree
+  local h4
+  git -C "$dir" add -A
+  git -C "$dir" -c user.name=fixture -c user.email=fixture@planrun.local commit -qm second
+  h4="$(fp)"
+  if [[ -n "$h4" && "$h4" != "$h3" ]]; then
+    pass "verify-stamp: HEAD 移动（commit）→ 指纹移动"
+  else
+    fail "verify-stamp: HEAD 移动未移动指纹：$h3 vs $h4"
+  fi
+
+  # 8) ignored (.growing/) change does NOT move the fingerprint
+  local h5
+  printf 'notes\n' >"$dir/.growing/notes.md"
+  h5="$(fp)"
+  if [[ -n "$h5" && "$h5" == "$h4" ]]; then
+    pass "verify-stamp: 仅改动被忽略的 .growing/ → 指纹不变（排除生效）"
+  else
+    fail "verify-stamp: 忽略目录改动不应移动指纹：$h4 vs $h5"
+  fi
+
+  # 9) task-verify green auto-stamps (the acceptance success path)
+  rm -f "$stamp"
+  run_guard "$plan" task-verify TASK-001
+  node_stamp="$(stamp_hash "$stamp")"
+  if [[ "$RC" -eq 0 && -f "$stamp" && "$node_stamp" == "$(fp)" ]]; then
+    pass "verify-stamp: task-verify 绿 → 自动写印记且 hash == 当前指纹"
+  else
+    fail "verify-stamp: task-verify 自动印记失败（rc=${RC} · stamp=${node_stamp:-无}）：$OUT"
+  fi
+
+  # 10) non-git project: verify-stamp degrades to WARN (rc=0, no file),
+  #     fingerprint FAILs (rc=1) — never a crash.
+  local ndir nplan
+  ndir="$TMP/verify-stamp-nongit"
+  rm -rf "$ndir"
+  mkdir -p "$ndir/.growing"
+  nplan="$ndir/.growing/plan.md"
+  cp "$plan" "$nplan"
+  run_guard "$nplan" verify-stamp
+  if [[ "$RC" -eq 0 && "$OUT" == *"非 git"* && ! -f "$ndir/.growing/.verify-stamp" ]]; then
+    pass "verify-stamp: 非 git 项目 verify-stamp → WARN 跳过（rc=0 · 无印记文件）"
+  else
+    fail "verify-stamp: 非 git verify-stamp 应 WARN 跳过（rc=${RC}）：$OUT"
+  fi
+  run_guard "$nplan" fingerprint
+  if [[ "$RC" -eq 1 && "$OUT" == *"非 git"* ]]; then
+    pass "verify-stamp: 非 git 项目 fingerprint → FAIL（rc=1）"
+  else
+    fail "verify-stamp: 非 git fingerprint 应 FAIL（rc=${RC}）：$OUT"
+  fi
+}
+
 case "${MODE}" in
   bad-plan) case_bad_plan ;;
   fallback-fail) case_fallback_fail ;;
@@ -1154,6 +1316,7 @@ case "${MODE}" in
   retro-gate) case_retro_gate ;;
   next-inject) case_next_inject ;;
   fake-green) case_fake_green ;;
+  verify-stamp) case_verify_stamp ;;
   all)
     case_bad_plan
     case_fallback_fail
@@ -1166,9 +1329,10 @@ case "${MODE}" in
     case_retro_gate
     case_next_inject
     case_fake_green
+    case_verify_stamp
     ;;
   *)
-    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|all）" >&2
+    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|verify-stamp|all）" >&2
     exit 2
     ;;
 esac

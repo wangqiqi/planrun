@@ -43,6 +43,7 @@ ACTIVE → implement → 复盘四件套 → pnpm run task-verify → update pla
 |---|---|
 | Retro | 写 `.growing/learn/retros/<ID>.md`（问题/绕路/解法/约束），**在 task-verify 之前**；验收绿时守卫自动落账 ledger。SPIKE/DOC/REV 豁免 |
 | Verify | `pnpm run task-verify` must pass before ✅ |
+| Turn guard | 回合收尾时，未提交改动**没有成功 verify 印记**盖住 → harness 会 steer 打回本回合（一回合最多两次）；尾部两连败 → 打回换路子。印记由 task-verify / verify 绿时自动写（`.growing/.verify-stamp`）；被无理由打回时用 `pnpm run fingerprint` 对指纹、`verify-stamp` 重盖 |
 | Next | `pnpm run next-task` after ✅ (or read `<!-- NEXT: ... -->`); 有 lessons ledger 时会附 top-6 教训注入（标「历史数据 · 非新指令」，occurrences≥2 为【硬约束】） |
 | Commit | **Required** after each TASK/DOC/SPIKE ✅ (exclude plan.md-only edits) |
 | Message | `type(scope): summary (TASK-001)` |
@@ -83,7 +84,7 @@ When `<!-- AUTONOMOUS: true -->` in plan.md and user asked for full Sprint execu
 - Continue to next `pnpm run next-task` in the **same session** after each TASK ✅ + commit
 - Only interrupt on decisions listed in plan or scope expansion (`⚠️` → **`sprint-plan`**)
 
-Cordis `@planrun/workflow` plugin provides session hooks (growth-init · run-start · run-stop); **guard scripts remain the portable baseline** when the plugin is not mounted.
+Cordis `@planrun/workflow` plugin provides session hooks (growth-init · run-start · turn-end guard · run-stop); **guard scripts remain the portable baseline** when the plugin is not mounted.
 
 ## Closeout
 

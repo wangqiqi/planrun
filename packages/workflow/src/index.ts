@@ -11,6 +11,7 @@ import { buildRunStartContext } from './run-start.js'
 import { buildRunStopSteer } from './run-stop.js'
 import { loadPlanSnapshot, resolvePlanPath } from './plan-parser.js'
 import { buildPersonaStartContext } from './persona.js'
+import { buildTurnGuardSteer } from './turn-guard.js'
 
 // Session format v4 refuses the retired catch-all `kind: 'plugin'` wrapper and
 // requires a producer-owned kind; see assertV4MessageSources in dsh itself.
@@ -102,6 +103,9 @@ function injectContext(agent: Agent, text: string): void {
 export function apply(ctx: Context, config: Config = {}): void {
   if (config.enabled === false) return
   const planrunHome = resolvePlanrunHome(config.planrunHome)
+  // warn-once flag for the turn guard: the guard must never spam a host log
+  // with the same failure on every turn-stopping.
+  let guardWarned = false
 
   // DSH renamed this lifecycle hook from `agent/session-start` to
   // `agent/created` on 2026-09-09; the old name is never emitted.
@@ -117,9 +121,42 @@ export function apply(ctx: Context, config: Config = {}): void {
     return next()
   })
 
-  ctx.on('agent/turn-stopping', async ({ agent }) => {
+  ctx.on('agent/turn-stopping', async ({ agent, turn }) => {
     // Plan mode plans; the autonomous chain implements. Never both.
     if (planModeActive(ctx, agent)) return
+    // Turn-end guard first: an unverified tree (or a two-failure streak) is
+    // held for exactly one (or two) steer(s), and the run-stop chain below is
+    // NOT steered in the same turn — one steer per turn, or the two would
+    // fight inside a single loop step.
+    const turnNumber = typeof turn === 'number' ? turn : 0
+    try {
+      const session = agent.session
+      const events = typeof session.snapshotEvents === 'function'
+        ? session.snapshotEvents()
+        : session.events
+      const guardSteer = buildTurnGuardSteer({
+        agent,
+        turn: turnNumber,
+        events: Array.isArray(events) ? events : undefined,
+        planPath: config.planPath,
+      })
+      if (guardSteer !== undefined) {
+        steerContext(agent, guardSteer)
+        return
+      }
+    } catch (error) {
+      // A throwing listener ends the turn as an error (the loop survives, the
+      // turn dies). The guard exists to protect the loop, never to be the
+      // reason a turn dies: warn once, leave the turn to close.
+      if (!guardWarned) {
+        guardWarned = true
+        try {
+          ctx.logger?.warn(`planrun-workflow turn guard failed, leaving the turn to close: ${String((error as Error)?.message ?? error)}`)
+        } catch {
+          // No logger on this host — silence is the last resort, still no throw.
+        }
+      }
+    }
     const planPath = resolvePlanPath(projectCwd(agent), config.planPath)
     const loops = (loopCounts.get(agent) ?? 0) + 1
     loopCounts.set(agent, loops)

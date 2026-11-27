@@ -27,6 +27,17 @@ case "$REVERT_CHECK_ENABLED" in
   *) REVERT_CHECK_ENABLED="" ;;
 esac
 REVERT_GIT_ROOT="${DSH_GUARD_REVERT_ROOT:-$ROOT}"
+# Verify stamp: records the working-tree fingerprint a passing verify saw.
+# @planrun/workflow's turn-end guard (turn-guard.ts, agent/turn-stopping)
+# recomputes the same fingerprint and holds the turn (steer 打回) when the tree
+# moved on without a successful verify in between. DSH_GUARD_STAMP_ROOT points
+# fixtures at a temp repo; the default is the git root containing the plan.
+STAMP_GIT_ROOT="${DSH_GUARD_STAMP_ROOT:-}"
+if command -v sha256sum >/dev/null 2>&1; then
+  SHA256_BIN="sha256sum"
+else
+  SHA256_BIN="shasum -a 256"
+fi
 
 resolve_plan_file() {
   local candidate dir plan_env
@@ -377,8 +388,15 @@ task_verify() {
     if [[ "$rc" -ne 0 ]]; then
       return "$rc"
     fi
-    retro_gate "$id"
-    return $?
+    rc=0
+    retro_gate "$id" || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+      return "$rc"
+    fi
+    # Green acceptance over a real working tree: stamp it so the turn-end
+    # guard can let the turn close. A failing run above never reaches here.
+    write_verify_stamp "$id"
+    return 0
   fi
 
   if [[ "$HEURISTICS_ENABLED" != "true" ]]; then
@@ -394,8 +412,14 @@ task_verify() {
     if [[ "$rc" -ne 0 ]]; then
       return "$rc"
     fi
-    retro_gate "$id"
-    return $?
+    rc=0
+    retro_gate "$id" || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+      return "$rc"
+    fi
+    # The fallback verify IS the project's verify: a green run stamps the tree.
+    write_verify_stamp "$id"
+    return 0
   else
     rc=$?
   fi
@@ -451,6 +475,75 @@ revert_check() {
   fi
   echo "OK: revert 检查通过（改动被 stash 后验证转红 —— 测试确实保护了这个改动）"
   return 0
+}
+
+# Verify stamp — the durable half of the turn-end guard. A passing verify
+# stamps the exact working-tree state it saw; @planrun/workflow's
+# agent/turn-stopping guard recomputes the same fingerprint and holds the turn
+# (steer 打回) when the tree has moved on without a successful verify in
+# between. The fingerprint recipe MUST stay byte-identical to
+# workingTreeFingerprint() in packages/workflow/src/turn-guard.ts:
+#   sha256( HEAD sha
+#          + git status --porcelain=v1 (-c core.quotePath=false)
+#          + git diff HEAD --binary
+#          + git hash-object of every untracked, non-ignored file )
+# The git root is the PLAN's own project (or DSH_GUARD_STAMP_ROOT when set) —
+# never the planrun install dir: a plan whose project is not a git repo gets
+# no stamp at all (the workflow guard exempts non-git projects), so there is
+# nothing to record and no tree to impersonate.
+verify_stamp_git_root() {
+  local candidate toplevel
+  if [[ -n "$STAMP_GIT_ROOT" ]]; then
+    git -C "$STAMP_GIT_ROOT" rev-parse --show-toplevel 2>/dev/null || return 1
+    return 0
+  fi
+  if [[ -n "$PLAN" && -f "$PLAN" ]]; then
+    candidate="$(dirname "$(dirname "$PLAN")")"
+    if toplevel="$(git -C "$candidate" rev-parse --show-toplevel 2>/dev/null)"; then
+      printf '%s\n' "$toplevel"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+verify_stamp_hash() {
+  local git_root="${1:-}"
+  if [[ -z "$git_root" ]]; then
+    return 1
+  fi
+  {
+    git -C "$git_root" rev-parse HEAD 2>/dev/null || echo "(no HEAD)"
+    git -C "$git_root" -c core.quotePath=false status --porcelain=v1
+    git -C "$git_root" diff HEAD --binary 2>/dev/null || true
+    git -C "$git_root" ls-files --others --exclude-standard -z 2>/dev/null | while IFS= read -r -d '' f; do
+      git -C "$git_root" hash-object "$f"
+    done
+  } | "$SHA256_BIN" | awk '{print $1}'
+}
+
+write_verify_stamp() {
+  local id="${1:-manual}"
+  local growth_dir git_root hash head tmp
+  if [[ -z "$PLAN" || ! -f "$PLAN" ]]; then
+    echo "WARN: 无 plan —— 跳过 verify 印记"
+    return 0
+  fi
+  growth_dir="$(dirname "$PLAN")"
+  if ! git_root="$(verify_stamp_git_root)"; then
+    echo "WARN: 非 git 仓库（plan 所在项目无 git 根）—— 跳过 verify 印记"
+    return 0
+  fi
+  if ! hash="$(verify_stamp_hash "$git_root")"; then
+    echo "WARN: 无法计算工作区指纹 —— 跳过 verify 印记"
+    return 0
+  fi
+  head="$(git -C "$git_root" rev-parse HEAD 2>/dev/null || echo unknown)"
+  tmp="$growth_dir/.verify-stamp.tmp.$$"
+  printf '{"head":"%s","hash":"%s","at":"%s","task":"%s"}\n' \
+    "$head" "$hash" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$id" >"$tmp" \
+    && mv "$tmp" "$growth_dir/.verify-stamp"
+  echo "OK: verify 印记已写入（${growth_dir##*/}/.verify-stamp · ${id}）"
 }
 
 # Auto-inject lessons right after next-task answers: the dispatch moment is
@@ -510,8 +603,25 @@ run_verify() {
   fi
   echo "==> Full VERIFY: $verify_cmd"
   cd "$ROOT"
+  local rc=0
+  # `|| rc=$?` keeps a failing verify from aborting the script under `set -e`
+  # before the stamp logic can run; the rc still propagates out of the command.
   # shellcheck disable=SC2086
-  eval "$verify_cmd"
+  eval "$verify_cmd" || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
+    # The model may run the plan's VERIFY directly (not via task-verify):
+    # a green full verify is exactly what the stamp should record. But only
+    # when the verify ran on the project's own tree — in profile installs
+    # $ROOT is the planrun install dir, and stamping the project from there
+    # would claim a verify that never touched the project.
+    local verify_root project_root
+    verify_root="$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null || echo none)"
+    project_root="$(verify_stamp_git_root 2>/dev/null || echo none)"
+    if [[ "$verify_root" != "none" && "$verify_root" == "$project_root" ]]; then
+      write_verify_stamp "verify"
+    fi
+  fi
+  return "$rc"
 }
 
 guard_doctor() {
@@ -540,6 +650,18 @@ case "$cmd" in
   task-verify)
     task_verify "${2:-}"
     ;;
+  verify-stamp)
+    require_plan || exit 1
+    write_verify_stamp "${2:-manual}"
+    ;;
+  fingerprint)
+    require_plan || exit 1
+    fp_root="$(verify_stamp_git_root)" || {
+      echo "FAIL: 非 git 仓库（plan 所在项目无 git 根）—— 无法计算工作区指纹" >&2
+      exit 1
+    }
+    verify_stamp_hash "$fp_root"
+    ;;
   gate-check)
     gate_check
     ;;
@@ -566,12 +688,14 @@ case "$cmd" in
     ;;
   help|-h|--help)
     cat <<EOF
-用法: $0 [status|gate-check|task-verify|verify|plan-check|next-task|doctor|...]
+用法: $0 [status|gate-check|task-verify|verify-stamp|fingerprint|verify|plan-check|next-task|doctor|...]
 
   status        Sprint 状态（默认）
   gate-check    run 硬闸门（PLANNING / PLAN_APPROVED）
-  task-verify   任务级验收（优先验收列；可传 TASK_ID）
-  verify        全量 VERIFY（打版前 / P0 闭合）
+  task-verify   任务级验收（优先验收列；可传 TASK_ID；验收绿后写 verify 印记）
+  verify-stamp  手写 verify 印记（直接跑过 VERIFY 后 · 或排查回合守卫打回）
+  fingerprint   打印当前工作区指纹（与 .verify-stamp 对比 · 排查回合守卫打回）
+  verify        全量 VERIFY（打版前 / P0 闭合；绿且在项目树内跑时写 verify 印记）
   plan-check    plan handoff 结构检查
   next-task     按执行顺序解析下一 ⬜ ID（有 lessons ledger 时附 top-6 教训注入）
   doctor        版本漂移体检（guard 脚本 · 模板 schema · 包版本 · 清单 · repo vs profile）
@@ -591,6 +715,7 @@ Plan 路径（优先级）:
   DSH_GUARD_RETRO_GATE     true（默认）| false；true 时 TASK-* 验收绿后须有复盘四件套（自动落账 ledger），SPIKE/DOC/REV 豁免
   DSH_GUARD_REVERT_CHECK   关（默认）| 1/true；验收绿后 stash 未提交改动重跑 VERIFY，必须转红，仍绿 → FAIL（测试不保护改动 · 防假绿）
   DSH_GUARD_REVERT_ROOT    revert 检查用的 git 仓库根（默认 guard 所在仓库；fixture 指向临时仓库）
+  DSH_GUARD_STAMP_ROOT     verify 印记用的 git 仓库根（默认 plan 所在项目的 git 根；fixture 指向临时仓库）
 EOF
     ;;
   *)

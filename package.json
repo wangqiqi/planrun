@@ -32,6 +32,8 @@
     "gate-check": "node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check",
     "plan-check": "node scripts/run-bash.mjs scripts/dsh-guard.sh plan-check",
     "task-verify": "node scripts/run-bash.mjs scripts/dsh-guard.sh task-verify",
+    "fingerprint": "node scripts/run-bash.mjs scripts/dsh-guard.sh fingerprint",
+    "verify-stamp": "node scripts/run-bash.mjs scripts/dsh-guard.sh verify-stamp",
     "next-task": "node scripts/run-bash.mjs scripts/dsh-guard.sh next-task",
     "doctor": "node scripts/run-bash.mjs scripts/dsh-guard.sh doctor",
     "guard": "node scripts/run-bash.mjs scripts/dsh-guard.sh status",

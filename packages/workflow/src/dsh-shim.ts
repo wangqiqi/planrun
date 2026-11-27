@@ -17,7 +17,19 @@ export interface UserMessage {
 }
 
 export interface Agent {
-  readonly session: { readonly header: { readonly cwd: string } }
+  readonly session: {
+    /** Session identity; present on current DSH hosts, absent in minimal test agents. */
+    readonly id?: string
+    readonly header: {
+      readonly cwd: string
+      /** Subagent depth; 0 for top-level sessions (st-loop style exemption). */
+      readonly delegationDepth?: number
+    }
+    /** Durable session events, exposed directly by older hosts. */
+    readonly events?: readonly unknown[]
+    /** Snapshot accessor, present on current DSH hosts. */
+    readonly snapshotEvents?: () => readonly unknown[]
+  }
   inject(message: UserMessage): void
   steer(message: UserMessage): void
 }
@@ -28,12 +40,17 @@ export interface Context {
     event: 'agent/pre-step',
     handler: (payload: { agent: Agent }, next: () => Promise<unknown>) => Promise<unknown>,
   ): void
-  on(event: 'agent/turn-stopping', handler: (payload: { agent: Agent }) => void | Promise<void>): void
+  on(
+    event: 'agent/turn-stopping',
+    handler: (payload: { agent: Agent; turn?: number; signal?: AbortSignal }) => void | Promise<void>,
+  ): void
   /**
    * Optional service lookup — undefined when the composed profile does not
    * mount the provider. Used for DSH plan mode, which a minimal profile omits.
    */
   get(name: string): unknown
+  /** Optional structured logger; absent in minimal hosts and test harnesses. */
+  logger?: { warn(message: string): void }
 }
 
 /**
