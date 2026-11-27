@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- CI: the lessons-injection guard fixture now measures output length with JS
+  `String.length` instead of bash `${#out}`, which counts bytes under the C
+  locale and made `verify (windows-latest)` fail on every push since v1.10.0
+  while ubuntu/macOS stayed green. Repo-internal test fix; no product change.
+
 ## [1.10.1] - 2026-11-27
 
 ### Docs
