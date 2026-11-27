@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-11-27
+
+### Docs
+
+- `docs/{en,zh}/workflow-guard.md` now covers the full v1.10.0 guard capability set:
+  the six-check `doctor` (including the new `repo-drift` check and the install fuse),
+  the retro gate, the lessons ledger + ranked `next-task` injection,
+  revert-must-go-red (opt-in fake-green check), and the verify-stamp + turn-end
+  steering guard (with `fingerprint` / `verify-stamp` aliases and the `DSH_GUARD_*`
+  environment matrix). Deployed to znza.top/planrun/ via docs.yml and verified live.
+
 ## [1.10.0] - 2026-11-27
 
 ### Added
