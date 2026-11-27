@@ -65,6 +65,14 @@
 - **`run` skill task loop** gains a turn-guard row: how to answer a steer — `pnpm run
   fingerprint` to compare against the stamp, `verify-stamp` to re-stamp after a green verify.
 
+### Fixed
+
+- **`install-planrun.sh --copy-plan` can no longer overwrite the planrun source
+  repo's own active plan** — when the resolved target *is* the planrun source repo
+  (detected by `templates/growth/`), the installer now refuses `--copy-plan` before
+  any write and prints the manual-`cp` alternative; plain seeding (no `--copy-plan`)
+  still passes. Regression fixtures (`install-fuse`) cover both branches.
+
 ### Removed
 
 - **Super Cursor mother pack (`.cursor/`) dropped from this repo** — PlanRun is DSH-native: the

@@ -15,7 +15,9 @@ usage() {
   --no-guard        不复制 scripts/dsh-guard.sh 到目标项目
   -h, --help        显示帮助
 
-注意: agent presets 不再复制到 ~/.dsh/.agent-presets（DSH 已不读取该目录）。
+注意: 目标为 planrun 源仓库本身时拒绝 --copy-plan（源仓的 plan 是活动 sprint 计划，
+       模板请手动 cp）；不带 --copy-plan 的 seeding 照常放行。
+       agent presets 不再复制到 ~/.dsh/.agent-presets（DSH 已不读取该目录）。
       四个 planrun preset 现在由 @planrun/bundle 的 presets.patch.yml 作为
       @deepseek-ai/dsh-agent-preset 声明随 bundle 一起安装。
 
@@ -75,6 +77,17 @@ if [[ -z "$TARGET" ]]; then
   TARGET="$(find_git_root "$(pwd)")"
 fi
 TARGET="$(find_git_root "$(cd "$TARGET" && pwd)")"
+
+# Fuse (09:25:42 incident): when TARGET resolves to the planrun source repo
+# itself (detected by templates/growth/), refuse --copy-plan — the no-arg
+# default target falls back to the cwd's git root, so running inside the repo
+# would overwrite the active sprint plan with the template. Decided before any
+# write; a plain seeding (no --copy-plan) still passes.
+if [[ "$COPY_PLAN" == true && -d "$TARGET/templates/growth" ]]; then
+  echo "FAIL: $TARGET 是 planrun 源仓库本身（检测到 templates/growth/），拒绝 --copy-plan 覆盖其 .growing/plan.md" >&2
+  echo "FIX: 源仓库的 plan 是活动 sprint 计划。要复制模板请手动：cp \"$SOURCE/templates/growth/plan.md\" <目标项目>/.growing/plan.md" >&2
+  exit 1
+fi
 
 GROWTH="$TARGET/.growing"
 if [[ -d "$TARGET/.dsh/growth" && ! -e "$GROWTH" ]]; then

@@ -46,8 +46,14 @@
 #                  plugin recomputes); the fingerprint must move with HEAD,
 #                  tracked content, the untracked set, and untracked content;
 #                  a non-git project degrades to WARN, never a crash
+#   install-fuse   the 09:25:42 incident's fuse: a no-arg install resolves
+#                  TARGET to the cwd's git root, so running --copy-plan inside
+#                  the planrun source repo overwrote the active sprint plan;
+#                  the installer now refuses --copy-plan when TARGET carries
+#                  templates/growth/ (source-repo marker), before any write,
+#                  and plain seeding (no --copy-plan) still passes
 #
-# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|verify-stamp|all]
+# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|verify-stamp|install-fuse|all]
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -1304,6 +1310,58 @@ EOF
   fi
 }
 
+case_install_fuse() {
+  echo "==> install-fuse: 源仓库 --copy-plan 拒绝（09:25:42 事故保险丝）"
+  local install dir plan
+  install="$ROOT/scripts/install-planrun.sh"
+
+  # Case 1 (the incident shape): TARGET = source repo — a git repo carrying
+  # templates/growth/ — with --copy-plan and no positional target, so TARGET
+  # falls back to the cwd's git root, i.e. the source repo itself.
+  dir="$TMP/install-fuse-source"
+  rm -rf "$dir"
+  mkdir -p "$dir/.growing" "$dir/templates/growth"
+  plan="$dir/.growing/plan.md"
+  printf 'ACTIVE PLAN DO NOT TOUCH\n' >"$plan"
+  git -C "$dir" init -q
+  (
+    cd "$dir"
+    bash "$install" --copy-plan >"$TMP/fuse-source.out" 2>&1
+  )
+  RC=$?
+  OUT="$(cat "$TMP/fuse-source.out")"
+  if [[ "$RC" -eq 1 && "$OUT" == *"源仓库"* && "$OUT" == *"FAIL"* ]]; then
+    pass "install-fuse: 源仓库 + --copy-plan → FAIL（rc=1 · 文案含源仓库）"
+  else
+    fail "install-fuse: 源仓库 --copy-plan 应被拒绝（rc=${RC}）：$OUT"
+  fi
+  if [[ "$(cat "$plan")" == "ACTIVE PLAN DO NOT TOUCH" && ! -e "$dir/.growing/learn" ]]; then
+    pass "install-fuse: plan.md 字节级未动 · 无部分写入"
+  else
+    fail "install-fuse: plan.md 不应被改动，且不应有部分写入"
+  fi
+
+  # Case 2 (must not over-block): an ordinary project (no templates/growth/)
+  # with --copy-plan still gets the template written.
+  dir="$TMP/install-fuse-normal"
+  rm -rf "$dir"
+  mkdir -p "$dir/.growing"
+  plan="$dir/.growing/plan.md"
+  printf 'OLD PLAN\n' >"$plan"
+  git -C "$dir" init -q
+  (
+    cd "$dir"
+    bash "$install" --here --copy-plan >"$TMP/fuse-normal.out" 2>&1
+  )
+  RC=$?
+  OUT="$(cat "$TMP/fuse-normal.out")"
+  if [[ "$RC" -eq 0 && -f "$plan" ]] && cmp -s "$plan" "$ROOT/templates/growth/plan.md"; then
+    pass "install-fuse: 非源仓库 + --copy-plan → 照常覆盖（模板字节一致）"
+  else
+    fail "install-fuse: 非源仓库 --copy-plan 应照常工作（rc=${RC}）：$OUT"
+  fi
+}
+
 case "${MODE}" in
   bad-plan) case_bad_plan ;;
   fallback-fail) case_fallback_fail ;;
@@ -1317,6 +1375,7 @@ case "${MODE}" in
   next-inject) case_next_inject ;;
   fake-green) case_fake_green ;;
   verify-stamp) case_verify_stamp ;;
+  install-fuse) case_install_fuse ;;
   all)
     case_bad_plan
     case_fallback_fail
@@ -1330,9 +1389,10 @@ case "${MODE}" in
     case_next_inject
     case_fake_green
     case_verify_stamp
+    case_install_fuse
     ;;
   *)
-    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|verify-stamp|all）" >&2
+    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|verify-stamp|install-fuse|all）" >&2
     exit 2
     ;;
 esac
