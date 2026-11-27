@@ -138,7 +138,7 @@ The harness packages (`@deepseek-ai/cordis` `^4.0.0`, plus `@deepseek-ai/dsh-age
 **From GitHub, pinned (works today — the only install channel that works)**. The repo root is itself a bundle and its runtime entry points are committed, so pnpm runs no build script at all:
 
 ```sh
-dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # current release: #v1.9.2
+dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # current release: #v1.9.3
 ```
 
 **From npm (not published yet)**: `@planrun/bundle`, `@planrun/workflow` and `@planrun/skill-provider` are **not on the registry** — `registry.npmjs.org` returns 404 for all three, so the command below only works after the maintainer publishes the scope (see [publish.md](docs/en/publish.md)):
@@ -269,6 +269,26 @@ session format rejects.
 `github:wangqiqi/planrun` (or `PLANRUN_GIT_SPEC=git+file:///path#ref` for a local commit) into a
 throwaway profile **without granting any build permission**, asserts the committed runtime is
 present, that the root patch and preset declarations composed, and boots headless.
+
+---
+
+## Verified scope
+
+Honest scope, the way we dogfood ourselves: what below is actually verified, against what, and what has **not** been tested — read this before depending on a channel or platform that is in the "not verified" column.
+
+| Dimension | Verified | Not verified |
+|---|---|---|
+| **Install channel** | GitHub tag channel: `dsh plugin add "github:wangqiqi/planrun#<tag>"` — `verify:github` installs it into a throwaway profile without build permissions, asserts the committed runtime and the composed patch, and boots headless | **npm registry channel** — `@planrun/*` is not published; `verify:npm` can only run after the first registry release |
+| **Platform** | CI structural checks on `ubuntu-latest` · `windows-latest` · `macos-latest` (Node 22) + the harness-structural dogfood job; live profile usage on Linux — this repo dogfoods its own install in a running DSH profile | **Interactive sessions on Windows and macOS** — covered by structural checks only (the guard scripts' Windows path is exercised at launcher level); no verified interactive session there |
+| **DSH version** | Built, installed, and dogfooded against the current `@deepseek-ai/dsh-root` rc line (CI checks out `deepseek-harness` main; this repo's dogfood profile runs 0.2.2-rc.3); peer ranges: `cordis ^4.0.0` · `dsh-agent >=0.1.0-0` · `dsh-llm >=0.0.1-0` | **DSH beyond the current rc line** (e.g. a 0.3 stable) — the plugin tracks the current DSH API (`agent/created`, producer-owned message source); an older DSH that lacks `agent/created` leaves the workflow plugin's hooks silent, while the bash guard keeps working since it does not depend on DSH at all |
+| **Node** | `^22.19 \|\| >=24` per `engines` — CI runs 22, this repo develops on 24 | — |
+
+**Known unverified, in one list:**
+
+1. npm registry install (`@planrun/bundle` unpublished — see [publish.md](docs/en/publish.md) for the procedure).
+2. Interactive (human-driven) sessions on Windows / macOS.
+3. DSH releases past the current rc line.
+4. **Offline / air-gapped install** — the git channel resolves the bundle rows via `file://` (no registry lookup for the plugin itself), but runtime dependencies (`yaml`, peer types) are fetched from the npm registry at install time (the profile ships a `node_modules` + `pnpm-lock.yaml`); an install path without registry access is untested.
 
 ---
 

@@ -138,7 +138,7 @@ harness 相关包（`@deepseek-ai/cordis` `^4.0.0`，`workflow` 另需 `@deepsee
 **GitHub 直装、固定版本（当前唯一可用的安装通道）**。仓库根本身就是 bundle，且运行时入口已随源码提交，pnpm 不会执行任何构建脚本：
 
 ```sh
-dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # 当前版本：#v1.9.2
+dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # 当前版本：#v1.9.3
 ```
 
 **npm 通道（尚未发布）**：`@planrun/bundle` · `@planrun/workflow` · `@planrun/skill-provider` **都不在 registry 上** —— `registry.npmjs.org` 对三者均返回 404，下面的命令要等维护者发布该 scope 之后才可用（见 [publish.md](docs/zh/publish.md)）：
@@ -263,6 +263,26 @@ pnpm run typecheck
 `verify-plugin-e2e.sh` 是唯一能证明插件**真的能加载**的检查：它打包三个包、装进一次性 profile、断言 `--dump-config` 里的 bundle 行、导入 skill catalog，并 headless boot。以下情况会失败：`failed to import`、dsh peer 范围不兼容、或 session format 拒绝的 message source kind。
 
 `verify-github-install.sh` 对另一条分发通道做同样的事：把 `github:wangqiqi/planrun`（本地提交可用 `PLANRUN_GIT_SPEC=git+file:///path#ref`）**在不授予任何构建权限的前提下**装进一次性 profile，断言提交的运行时存在、根 patch 与 preset 声明都挂上，并 headless boot。
+
+---
+
+## 已验证范围
+
+诚实范围，按我们 dogfood 自己的口径：下面哪些是真验证过的、对着什么验证的、哪些**没**测过——依赖某条通道或平台之前，先看它落在「未验证」列还是「已验证」列。
+
+| 维度 | 已验证 | 未验证 |
+|---|---|---|
+| **安装通道** | GitHub tag 通道：`dsh plugin add "github:wangqiqi/planrun#<tag>"` —— `verify:github` 在**不授予构建权限**的前提下装进一次性 profile，断言提交运行时与组合后的 patch，headless boot | **npm registry 通道** —— `@planrun/*` 尚未发布；`verify:npm` 只能在上架后跑 |
+| **平台** | CI 结构检查覆盖 `ubuntu-latest` · `windows-latest` · `macos-latest`（Node 22）+ harness 结构 dogfood job；Linux 上有真 profile 使用记录——本仓库在自己的 DSH profile 里 dogfood 自身安装 | **Windows / macOS 的交互式会话** —— 只有结构检查（guard 脚本的 Windows 路径只到启动器层面被验证），没有验证过的交互式运行 |
+| **DSH 版本** | 对着当前 `@deepseek-ai/dsh-root` rc 线构建、安装并 dogfood（CI 检出 `deepseek-harness` main；本仓 dogfood profile 跑 0.2.2-rc.3）；peer 范围：`cordis ^4.0.0` · `dsh-agent >=0.1.0-0` · `dsh-llm >=0.0.1-0` | **超出当前 rc 线的 DSH**（如 0.3 正式版）——插件跟踪当前 DSH API（`agent/created`、producer-owned message source）；缺少 `agent/created` 的旧 DSH 上 workflow 插件钩子静默不触发，bash 守卫不依赖 DSH、照常可用 |
+| **Node** | `engines` 声明 `^22.19 \|\| >=24` —— CI 跑 22，本仓开发用 24 | — |
+
+**已知未验证，一条不少：**
+
+1. npm registry 安装（`@planrun/bundle` 未发布——流程见 [publish.md](docs/zh/publish.md)）。
+2. Windows / macOS 上的交互式（人驱动）会话。
+3. 超出当前 rc 线的 DSH 发布版。
+4. **离线 / 隔离环境安装** —— git 通道的 bundle 行走 `file://`（插件本体不查 registry），但运行时依赖（`yaml`、peer 类型）在安装时从 npm registry 拉取（profile 里带 `node_modules` + `pnpm-lock.yaml`）；无 registry 访问的安装路径未验证。
 
 ---
 
