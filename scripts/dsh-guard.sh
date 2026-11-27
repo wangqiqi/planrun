@@ -13,6 +13,10 @@ FALLBACK_VERIFY="${DSH_GUARD_FALLBACK_VERIFY:-}"
 # surface. Keep it on by default (existing plans rely on it) but make it a
 # documented switch, and always echo what is about to run.
 EXEC_ENABLED="${DSH_GUARD_EXEC:-true}"
+# Retro gate: after a TASK-* acceptance passes, the four-bullet retro must
+# exist under <growth>/learn/retros/<id>.md and is auto-recorded into the
+# lessons ledger. false keeps task-verify acceptance-only.
+RETRO_GATE_ENABLED="${DSH_GUARD_RETRO_GATE:-true}"
 
 resolve_plan_file() {
   local candidate dir plan_env
@@ -263,6 +267,55 @@ run_acceptance() {
   eval "$command"
 }
 
+# Retro gate: acceptance green on a TASK-* is not the end of the task — the
+# four-bullet retro (问题/绕路/解法/约束) must exist, and the gate records it
+# into the lessons ledger so the next task sees its own project's history.
+# SPIKE/DOC/REV are exempt (same intent as SC_SKIP_PREFIXES); a dry run under
+# DSH_GUARD_EXEC=false has no side effects; a failing ledger write warns but
+# never blocks a passing acceptance.
+retro_gate() {
+  local id="$1"
+  if [[ "$RETRO_GATE_ENABLED" != "true" || "$EXEC_ENABLED" != "true" ]]; then
+    return 0
+  fi
+  case "$id" in
+    SPIKE-*|DOC-*|REV-*) return 0 ;;
+  esac
+  local growth_dir project_root retro missing label module sprint
+  growth_dir="$(dirname "$PLAN")"
+  project_root="$(dirname "$growth_dir")"
+  retro="$growth_dir/learn/retros/$id.md"
+  if [[ ! -f "$retro" ]]; then
+    echo "FAIL: 缺复盘: $retro"
+    echo "      FIX: 写复盘四件套（问题/绕路/解法/约束）后重跑 task-verify"
+    return 1
+  fi
+  missing=""
+  for label in 问题 绕路 解法 约束; do
+    if ! grep -qE "^[-*][[:space:]]*\*\*$label\*\*[[:space:]]*[:：]" "$retro"; then
+      missing="$missing $label"
+    fi
+  done
+  if [[ -n "$missing" ]]; then
+    echo "FAIL: 复盘四件套不全:$missing"
+    echo "      FIX: 补齐 $retro 后重跑 task-verify"
+    return 1
+  fi
+  module="$ROOT/scripts/planrun-lessons.mjs"
+  sprint="$(plan_sprint)"
+  if [[ -f "$module" ]] && command -v node >/dev/null 2>&1; then
+    if node "$module" add "$project_root" --id "$id" --sprint "$sprint" \
+        --target "$(strip_backticks "$(plan_task_landing "$id")")" --retro "$retro" 2>&1; then
+      echo "OK: 复盘齐全 · 已落账"
+    else
+      echo "WARN: 复盘齐全但落账失败（不影响验收通过）"
+    fi
+  else
+    echo "OK: 复盘齐全（planrun-lessons.mjs / node 缺失，跳过落账）"
+  fi
+  return 0
+}
+
 task_verify() {
   local id="${1:-$(plan_active)}"
   local acc loc acc_cmd rc
@@ -300,7 +353,16 @@ task_verify() {
 
   acc_cmd="$(strip_backticks "$acc")"
   if [[ "$acc_cmd" =~ ^(\./|cd |npm |pnpm |npx |pytest |grep |cargo |go test|make |bash ) ]]; then
-    run_acceptance "$acc_cmd"
+    # `|| rc=$?` captures the acceptance rc without tripping `set -e` (a bare
+    # failing statement would abort the whole script, and `if ! cmd; return $?`
+    # would hand back the *inverted* 0). Non-zero acceptance stops before the
+    # retro gate — no retro is recorded for a task that failed.
+    rc=0
+    run_acceptance "$acc_cmd" || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+      return "$rc"
+    fi
+    retro_gate "$id"
     return $?
   fi
 
@@ -312,7 +374,8 @@ task_verify() {
   # A failing fallback verify used to be swallowed and reported as SKIP/exit 0,
   # which turned "verify never ran" into "verify passed".
   if run_fallback_verify; then
-    return 0
+    retro_gate "$id"
+    return $?
   else
     rc=$?
   fi
@@ -438,6 +501,7 @@ Plan 路径（优先级）:
   DSH_GUARD_HEURISTICS     true（默认）| false
   DSH_GUARD_FALLBACK_VERIFY  描述性验收回退脚本（默认 ./scripts/verify-planrun.sh）
   DSH_GUARD_EXEC           true（默认）| false；false 时只打印验收/VERIFY 命令而不执行
+  DSH_GUARD_RETRO_GATE     true（默认）| false；true 时 TASK-* 验收绿后须有复盘四件套（自动落账 ledger），SPIKE/DOC/REV 豁免
 EOF
     ;;
   *)

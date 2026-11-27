@@ -19,8 +19,11 @@
  *     entry first; hard constraints (occurrences ≥ 2) are only dropped as a
  *     last resort, because the ledger's whole point is that recurring lessons
  *     survive.
- *   - Dedupe by `id` (task id): re-adding the same id increments `occurrences`
- *     and refreshes the content fields (latest retro wins), keeping `firstSeen`.
+ *   - Dedupe by `id` (task id), idempotent by default: re-adding an existing id
+ *     changes nothing (the retro gate re-runs task-verify per task, and that
+ *     must not inflate `occurrences`). Pass `--bump` to record an *explicit*
+ *     recurrence: occurrences + 1, content refreshed (latest retro wins),
+ *     `firstSeen` kept.
  *
  * Entry shape:
  *   { "id": "TASK-007", "sprint": "SPRINT-02", "target": "scripts/x.mjs",
@@ -37,7 +40,7 @@
  *   - **约束**: …
  *
  * Usage:
- *   node planrun-lessons.mjs add <project-root> --id <TASK-XXX>
+ *   node planrun-lessons.mjs add <project-root> --id <TASK-XXX> [--bump]
  *        [--sprint <id>] [--target <path>] [--tags <a,b>] [--summary <text>]
  *        [--retro <path/to/retro.md>]
  *   node planrun-lessons.mjs inject <project-root> [--limit 6] [--max-chars 2200]
@@ -118,9 +121,10 @@ export function parseRetro(markdown) {
 }
 
 /**
- * Append one lesson, or bump the existing entry for the same `id` (recurrence →
- * occurrences + 1, latest content wins). Enforces LESSON_CAP. Returns the
- * written entry plus the resulting total.
+ * Append one lesson, or (with `bump: true`) bump the existing entry for the
+ * same `id` (recurrence → occurrences + 1, latest content wins). Without `bump`
+ * an existing id is left untouched and `unchanged: true` is returned. Enforces
+ * LESSON_CAP. Returns the entry plus the resulting total.
  */
 export function addLesson(projectRoot, opts = {}) {
   const {
@@ -134,6 +138,7 @@ export function addLesson(projectRoot, opts = {}) {
     solution = '',
     constraint = '',
     now = new Date(),
+    bump = false,
   } = opts
   if (!id || typeof id !== 'string') throw new Error('add 需要 --id（任务 ID）')
   if (!summary && !problem && !detour && !solution && !constraint) {
@@ -142,6 +147,11 @@ export function addLesson(projectRoot, opts = {}) {
   const { entries } = readLedger(projectRoot)
   const today = now.toISOString().slice(0, 10)
   const existing = entries.find((entry) => entry.id === id)
+  if (existing && !bump) {
+    // Idempotent: the retro gate re-runs task-verify per task; re-adding must
+    // not inflate occurrences or rewrite the file.
+    return { path: lessonPath(projectRoot), entry: existing, total: entries.length, unchanged: true }
+  }
   if (existing) {
     existing.occurrences = (existing.occurrences ?? 1) + 1
     existing.lastSeen = today
@@ -263,7 +273,7 @@ export function statsLessons(projectRoot) {
 }
 
 const USAGE = `用法:
-  node planrun-lessons.mjs add <project-root> --id <TASK-XXX>
+  node planrun-lessons.mjs add <project-root> --id <TASK-XXX> [--bump]
        [--sprint <id>] [--target <path>] [--tags <a,b>] [--summary <text>]
        [--retro <retro.md>]
   node planrun-lessons.mjs inject <project-root> [--limit 6] [--max-chars 2200]
@@ -272,7 +282,8 @@ const USAGE = `用法:
 
 说明:
   add     复盘落账：--retro 解析复盘 md 四件套（问题/绕路/解法/约束）+ 标题摘要；
-          同 id 重复 add → occurrences+1（复发升级，≥2 记为硬约束）
+          同 id 重复 add 默认幂等（不变）；--bump 才记复发（occurrences+1，
+          最新内容覆盖，≥2 记为硬约束）
   inject  按 同 Target 目录 > 关键词命中 > occurrences > 新近度 排序，输出 top N
           （默认 6）· 总长 ≤ max-chars（默认 2200）· 首行标「历史数据 · 非新指令」；
           ledger 不存在或为空时不输出（退出码仍 0）
@@ -334,7 +345,7 @@ function main(argv) {
     const id = typeof flags.id === 'string' ? flags.id : ''
     const tagList = typeof flags.tags === 'string' ? flags.tags.split(',').map((t) => t.trim()).filter(Boolean) : []
     try {
-      const { path: file, entry, total } = addLesson(projectRoot, {
+      const { path: file, entry, total, unchanged } = addLesson(projectRoot, {
         id,
         sprint: typeof flags.sprint === 'string' ? flags.sprint : null,
         target: typeof flags.target === 'string' ? flags.target : null,
@@ -344,8 +355,13 @@ function main(argv) {
         detour: typeof flags.detour === 'string' ? flags.detour : (parsed?.detour ?? ''),
         solution: typeof flags.solution === 'string' ? flags.solution : (parsed?.solution ?? ''),
         constraint: typeof flags.constraint === 'string' ? flags.constraint : (parsed?.constraint ?? ''),
+        bump: flags.bump === true,
       })
-      console.log(`OK: 落账 ${entry.id}（occurrences ${entry.occurrences} · 共 ${total} 条）→ ${file}`)
+      if (unchanged) {
+        console.log(`OK: ${entry.id} 已在 ledger（occurrences ${entry.occurrences} · 幂等未变）`)
+      } else {
+        console.log(`OK: 落账 ${entry.id}（occurrences ${entry.occurrences} · 共 ${total} 条）→ ${file}`)
+      }
       return 0
     } catch (error) {
       console.error(`FAIL: ${error.message}`)

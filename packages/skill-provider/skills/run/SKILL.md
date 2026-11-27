@@ -36,11 +36,12 @@ Guard reference: [Workflow guard](https://znza.top/planrun/en/workflow-guard)
 ## Per-task loop
 
 ```
-ACTIVE → implement → pnpm run task-verify → update plan.md → git commit → next ACTIVE
+ACTIVE → implement → 复盘四件套 → pnpm run task-verify → update plan.md → git commit → next ACTIVE
 ```
 
 | Step | Rule |
 |---|---|
+| Retro | 写 `.growing/learn/retros/<ID>.md`（问题/绕路/解法/约束），**在 task-verify 之前**；验收绿时守卫自动落账 ledger。SPIKE/DOC/REV 豁免 |
 | Verify | `pnpm run task-verify` must pass before ✅ |
 | Next | `pnpm run next-task` after ✅ (or read `<!-- NEXT: ... -->`) |
 | Commit | **Required** after each TASK/DOC/SPIKE ✅ (exclude plan.md-only edits) |

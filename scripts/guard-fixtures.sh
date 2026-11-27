@@ -26,7 +26,13 @@
 #                  (occurrences ≥ 2), and ranked injection (dir > keyword >
 #                  occurrences > recency) with header + hard-constraint marker
 #
-# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|all]
+#   retro-gate     a green TASK-* acceptance still closed without a retro, so
+#                  nothing fed the lessons ledger; task-verify now requires
+#                  the four-bullet retro and auto-records it (idempotent
+#                  re-runs, SPIKE/DOC/REV exempt, DSH_GUARD_RETRO_GATE=false
+#                  off switch, default on)
+#
+# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|all]
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -48,10 +54,14 @@ RC=0
 run_guard() {
   local plan="$1"
   shift
+  # FIX_RETRO_GATE defaults to false here so pre-existing cases (whose plans
+  # have no retro files) keep testing acceptance only; case_retro_gate turns
+  # the gate on explicitly and also probes the real default (env unset).
   OUT="$(DSH_GROWTH_PLAN="$plan" \
     DSH_GUARD_HEURISTICS="${FIX_HEURISTICS:-true}" \
     DSH_GUARD_FALLBACK_VERIFY="${FIX_FALLBACK:-}" \
     DSH_GUARD_EXEC="${FIX_EXEC:-true}" \
+    DSH_GUARD_RETRO_GATE="${FIX_RETRO_GATE:-false}" \
     "$BASH_BIN" "$GUARD" "$@" 2>&1)"
   RC=$?
 }
@@ -682,7 +692,7 @@ EOF
     fail "lessons add: CLI 非零退出"
   fi
 
-  # 2) 复发：同 id 再 add → occurrences 2，仍只有一行（不是追加）
+  # 2) 幂等：复盘门会重复跑 task-verify，同 id 的普通 add 必须不动 occurrences
   node "$module" add "$dir" --id TASK-042 --retro "$dir/.growing/learn/retros/TASK-042.md" >/dev/null 2>&1
   lessons="$dir/.growing/learn/lessons.jsonl"
   out="$(node -e '
@@ -691,8 +701,22 @@ EOF
       const e = JSON.parse(lines[0])
       process.stdout.write(lines.length + ":" + e.occurrences)
     ' "$lessons" 2>/dev/null)"
+  if [[ "$out" == "1:1" ]]; then
+    pass "lessons 幂等: 同 id 普通 add 不变（occurrences 仍 1 · 行数 1）"
+  else
+    fail "lessons 幂等: 期望 1:1，实得 ${out:-空}"
+  fi
+
+  # 3) 显式复发：--bump → occurrences 2，仍只有一行（不是追加）
+  node "$module" add "$dir" --id TASK-042 --bump --retro "$dir/.growing/learn/retros/TASK-042.md" >/dev/null 2>&1
+  out="$(node -e '
+      const fs = require("node:fs")
+      const lines = fs.readFileSync(process.argv[1], "utf8").trim().split("\n")
+      const e = JSON.parse(lines[0])
+      process.stdout.write(lines.length + ":" + e.occurrences)
+    ' "$lessons" 2>/dev/null)"
   if [[ "$out" == "1:2" ]]; then
-    pass "lessons 复发: 同 id occurrences 2 · 行数仍 1"
+    pass "lessons 复发: --bump occurrences 2 · 行数仍 1"
   else
     fail "lessons 复发: 期望 1:2，实得 ${out:-空}"
   fi
@@ -821,6 +845,121 @@ EOF
   fi
 }
 
+# ------------------------------------------------------------- retro-gate ---
+case_retro_gate() {
+  echo "==> retro-gate: TASK-* 验收绿后复盘四件套必须齐全且自动落账"
+  local proj="$TMP/retro-gate" plan growth retro lessons out
+  rm -rf "$proj"
+  mkdir -p "$proj/.growing/learn/retros"
+  plan="$proj/.growing/plan.md"
+  growth="$proj/.growing"
+  retro="$growth/learn/retros/TASK-001.md"
+  lessons="$growth/learn/lessons.jsonl"
+
+  cat >"$plan" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-10-09 -->
+<!-- SPRINT: SPRINT-FIX -->
+<!-- ACTIVE: TASK-001 -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | a | P0 | 🔧 | bash -c "exit 0" | x |
+| SPIKE-001 | spike | P1 | 🔧 | bash -c "exit 0" | y |
+
+**执行顺序**: `TASK-001` → `SPIKE-001`
+EOF
+
+  # 1) 缺复盘：验收绿也被门拦住（FAIL + FIX），且不落账
+  FIX_RETRO_GATE=true
+  run_guard "$plan" task-verify TASK-001
+  if [[ "$RC" -eq 1 && "$OUT" == *"FAIL: 缺复盘"* && "$OUT" == *"FIX:"* ]]; then
+    pass "retro-gate: 缺复盘 → task-verify 失败并给出 FIX"
+  else
+    fail "retro-gate: 缺复盘应被拦（rc=${RC}）：$OUT"
+  fi
+  if [[ -f "$lessons" ]]; then
+    fail "retro-gate: 被拦任务不应落账（ledger 已存在）"
+  else
+    pass "retro-gate: 被拦任务不落账"
+  fi
+
+  # 2) 四件套不全：缺哪条点哪条（这条复盘真的缺 绕路 + 约束 两条）
+  printf '# Retros TASK-001 · fixture\n\n- **问题**: 缺绕路缺约束。\n- **解法**: 无。\n' >"$retro"
+  run_guard "$plan" task-verify TASK-001
+  if [[ "$RC" -eq 1 && "$OUT" == *"四件套不全"* && "$OUT" == *"绕路"* && "$OUT" == *"约束"* ]]; then
+    pass "retro-gate: 四件套不全 → 失败并点名缺失项"
+  else
+    fail "retro-gate: 四件套不全应被拦（rc=${RC}）：$OUT"
+  fi
+
+  # 3) 四件套齐全 → 绿 + 落账（sprint/target 带齐）
+  cat >"$retro" <<'EOF'
+# Retros TASK-001 · fixture 四件套
+
+- **问题**: 门原本不存在。
+- **绕路**: 人工逐个检查。
+- **解法**: task-verify 层检查四件套。
+- **约束**: SPIKE/DOC/REV 豁免。
+EOF
+  run_guard "$plan" task-verify TASK-001
+  if [[ "$RC" -eq 0 && "$OUT" == *"OK: 复盘齐全 · 已落账"* ]]; then
+    pass "retro-gate: 四件套齐全 → 绿且落账"
+  else
+    fail "retro-gate: 四件套齐全应绿（rc=${RC}）：$OUT"
+  fi
+  out="$(node -e '
+      const fs = require("node:fs")
+      const lines = fs.readFileSync(process.argv[1], "utf8").trim().split("\n")
+      const e = JSON.parse(lines[0])
+      process.stdout.write([lines.length, e.id, e.occurrences, e.sprint, e.target].join(":"))
+    ' "$lessons" 2>/dev/null)"
+  if [[ "$out" == "1:TASK-001:1:SPRINT-FIX:x" ]]; then
+    pass "retro-gate: ledger 条目 id/occurrences/sprint/target 正确"
+  else
+    fail "retro-gate: ledger 条目不对: ${out:-空}"
+  fi
+
+  # 4) 幂等重跑：第二次绿不抬 occurrences
+  run_guard "$plan" task-verify TASK-001
+  out="$(node -e '
+      const fs = require("node:fs")
+      const e = JSON.parse(fs.readFileSync(process.argv[1], "utf8").trim().split("\n")[0])
+      process.stdout.write(String(e.occurrences))
+    ' "$lessons" 2>/dev/null)"
+  if [[ "$RC" -eq 0 && "$out" == "1" ]]; then
+    pass "retro-gate: 重跑幂等（occurrences 仍 1）"
+  else
+    fail "retro-gate: 重跑应幂等（rc=${RC} occurrences=${out:-空}）"
+  fi
+
+  # 5) SPIKE-* 豁免：无复盘也绿
+  run_guard "$plan" task-verify SPIKE-001
+  if [[ "$RC" -eq 0 && "$OUT" != *"FAIL: 缺复盘"* ]]; then
+    pass "retro-gate: SPIKE 行豁免（无需复盘）"
+  else
+    fail "retro-gate: SPIKE 行应豁免（rc=${RC}）：$OUT"
+  fi
+
+  # 6) DSH_GUARD_RETRO_GATE=false → 门整体关闭
+  FIX_RETRO_GATE=false
+  run_guard "$plan" task-verify TASK-001
+  if [[ "$RC" -eq 0 && "$OUT" != *"OK: 复盘齐全"* && "$OUT" != *"FAIL: 缺复盘"* ]]; then
+    pass "retro-gate: DSH_GUARD_RETRO_GATE=false 关门"
+  else
+    fail "retro-gate: 关门未生效（rc=${RC}）：$OUT"
+  fi
+  FIX_RETRO_GATE=""
+
+  # 7) 真实默认（env 未设）→ 门是开的：绕开 run_guard 直调 guard
+  out="$(DSH_GROWTH_PLAN="$plan" "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)"
+  if [[ $? -eq 0 && "$out" == *"OK: 复盘齐全"* ]]; then
+    pass "retro-gate: 默认（env 未设）为开门"
+  else
+    fail "retro-gate: 默认应开门：$out"
+  fi
+}
+
 case "${MODE}" in
   bad-plan) case_bad_plan ;;
   fallback-fail) case_fallback_fail ;;
@@ -830,6 +969,7 @@ case "${MODE}" in
   table-shape) case_table_shape ;;
   path-canon) case_path_canonicalization ;;
   lessons) case_lessons ;;
+  retro-gate) case_retro_gate ;;
   all)
     case_bad_plan
     case_fallback_fail
@@ -839,9 +979,10 @@ case "${MODE}" in
     case_table_shape
     case_path_canonicalization
     case_lessons
+    case_retro_gate
     ;;
   *)
-    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|all）" >&2
+    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|all）" >&2
     exit 2
     ;;
 esac
