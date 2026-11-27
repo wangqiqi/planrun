@@ -12,7 +12,8 @@
 #                  same plan (skip prefixes, pending count, `(none)` VERIFY)
 #   doctor         nothing proved *which* PlanRun version seeded a project, so a
 #                  hand-edited guard, a stale template schema, a skewed package
-#                  version and a missing manifest all had to start reporting
+#                  version, a missing manifest, and a leftover `.dsh/` remnant
+#                  from pre-unification installs all had to start reporting
 #   table-shape    a bare `|` inside a TASK cell added a field, shifting the
 #                  positional columns: task-verify read the status cell as the
 #                  acceptance and reported a passing heuristic fallback instead
@@ -383,7 +384,7 @@ expect_doctor_drift() { # expect_doctor_drift <label> <project> <needle>
 }
 
 case_doctor() {
-  echo "==> doctor: 版本漂移体检（干净 + 四类漂移 + 非项目）"
+  echo "==> doctor: 版本漂移体检（干净 + 七类漂移 + 非项目）"
   local dir json
 
   # 1) 干净安装：exit 0，且 --json 的四项检查一致
@@ -405,10 +406,10 @@ case_doctor() {
         process.stdin.on("end", () => {
           const report = JSON.parse(raw)
           if (report.exitCode !== 0) throw new Error(`exitCode ${report.exitCode}`)
-          if (!Array.isArray(report.checks) || report.checks.length !== 4) throw new Error("checks != 4")
+          if (!Array.isArray(report.checks) || report.checks.length !== 5) throw new Error("checks != 5")
         })
       '; then
-      pass "doctor clean: --json 输出 4 项检查 · exitCode 0"
+      pass "doctor clean: --json 输出 5 项检查 · exitCode 0"
     else
       fail "doctor clean: --json 输出不可用"
       echo "$json" >&2
@@ -453,6 +454,25 @@ case_doctor() {
     fail "doctor not-a-project: 期望 exit 2，实得 ${RC}"
     echo "$OUT" >&2
   fi
+
+  # 7) 空 .dsh/ 壳（旧安装把内容迁进 .growing/ 后遗留的目录壳）
+  dir="$(doctor_project leftover-shell)"
+  mkdir -p "$dir/.dsh"
+  expect_doctor_drift "leftover-shell" "$dir" "空壳残留"
+
+  # 8) .dsh/growth 与 .growing 并存（旧路径未合并）
+  dir="$(doctor_project leftover-coexist)"
+  mkdir -p "$dir/.dsh/growth"
+  printf 'legacy\n' >"$dir/.dsh/growth/note.txt"
+  expect_doctor_drift "leftover-coexist" "$dir" "并存"
+
+  # 9) 只有旧 growth 目录（.dsh/growth），未迁移
+  dir="$TMP/doctor-legacy-only"
+  rm -rf "$dir"
+  mkdir -p "$dir/.git" "$dir/.dsh/growth"
+  printf '{"name":"legacy-fixture","scripts":{}}\n' >"$dir/package.json"
+  printf '<!-- PLANNING: false -->\n' >"$dir/.dsh/growth/plan.md"
+  expect_doctor_drift "legacy-only" "$dir" "未迁移"
 }
 
 case_table_shape() {

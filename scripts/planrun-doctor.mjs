@@ -12,6 +12,8 @@
  *   4. packages         installed `planrun` / `@planrun/*` versions agree with each
  *                       other, with the reference build, and with what the project
  *                       recorded at install time
+ *   5. leftover         no pre-unification growth remnant beside `.growing/`
+ *                       (bare `.dsh/` shell · surviving `.dsh/growth` · `.cursorGrowth`)
  *
  * Check 4 is the one that would have caught the incident this sprint came from:
  * the DSH profile ran planrun 1.9.0 while the checkout's guard scripts were 1.8.1
@@ -276,6 +278,64 @@ export function checkPlanTemplate(projectRoot, { manifest, planFile }) {
   return ok('plan-template', 'plan 模板', `schema ${schema} · 核心 meta 齐全 (${CORE_META.join(' · ')})`, { planFile })
 }
 
+/**
+ * Pre-unification installs seeded growth at `.dsh/growth/` (and even earlier at
+ * `.cursorGrowth/`). The current build only writes `.growing/`, so anything left
+ * beside it is a remnant: an empty `.dsh/` shell after the install `mv`'d the
+ * contents out, or a surviving legacy tree that the user never re-installed.
+ */
+export function checkLeftover(projectRoot) {
+  const growing = existsSync(join(projectRoot, '.growing'))
+  const dshGrowth = existsSync(join(projectRoot, '.dsh', 'growth'))
+  const bareDsh = !dshGrowth && existsSync(join(projectRoot, '.dsh'))
+  const cursor = existsSync(join(projectRoot, '.cursorGrowth'))
+
+  if (growing && dshGrowth) {
+    return drift(
+      'leftover',
+      '旧 growth 残留',
+      '`.dsh/growth/` 与 `.growing/` 并存（旧路径残留）',
+      '将 .dsh/growth/ 的独有内容并入 .growing/，然后 rm -rf .dsh',
+    )
+  }
+  if (growing && cursor) {
+    return drift(
+      'leftover',
+      '旧 growth 残留',
+      '`.cursorGrowth/` 与 `.growing/` 并存（旧路径残留）',
+      '将 .cursorGrowth/ 的独有内容并入 .growing/，然后 rm -rf .cursorGrowth',
+    )
+  }
+  if (growing && bareDsh) {
+    return drift(
+      'leftover',
+      '旧 growth 残留',
+      '`.dsh/` 空壳残留（旧安装把内容迁进 .growing/ 后留下的目录壳）',
+      'rm -rf .dsh',
+    )
+  }
+  if (!growing && dshGrowth) {
+    return drift(
+      'leftover',
+      '旧 growth 残留',
+      '只有旧 growth 目录 .dsh/growth，没有 `.growing/`（未迁移）',
+      'bash scripts/install-planrun.sh --here  # 自动迁移到 .growing/',
+    )
+  }
+  if (!growing && cursor) {
+    return drift(
+      'leftover',
+      '旧 growth 残留',
+      '只有旧 growth 目录 .cursorGrowth，没有 `.growing/`（未迁移）',
+      'bash scripts/install-planrun.sh --here  # 自动迁移到 .growing/',
+    )
+  }
+  if (!growing && bareDsh) {
+    return skip('leftover', '旧 growth 残留', '没有 growth 目录（见项目定位检查）')
+  }
+  return ok('leftover', '旧 growth 残留', '无 .dsh/ 或 .cursorGrowth/ 残留')
+}
+
 export function checkPackages(packages, { referenceVersion, manifest }) {
   if (packages.length === 0) {
     const hint = '未发现已安装的 planrun 包（npm 通道尚未发布时属正常）'
@@ -350,6 +410,7 @@ export function runDoctor(options = {}) {
     checkManifest(projectRoot),
     checkGuardFiles(projectRoot, { manifest, reference }),
     checkPlanTemplate(projectRoot, { manifest, planFile }),
+    checkLeftover(projectRoot),
     checkPackages(packages, { referenceVersion, manifest }),
   ]
 
