@@ -54,6 +54,8 @@ export PLANRUN_HOME="$PWD/planrun"
 
 Creates `.growing/` (plan · learn · archive). Add `.growing/` to `.gitignore` if needed.
 
+Pre-unification installs seeded `.dsh/growth/` (even earlier: `.cursorGrowth/`). Those trees are **read-only fallbacks**: the guard can still read a plan there, but new installs and all writes go to `.growing/`. Re-run `install-planrun.sh` to migrate a legacy tree automatically; `doctor`'s `leftover` check reports any remnant that still needs cleaning.
+
 5. **Verify** bundle mounted:
 
 ```sh

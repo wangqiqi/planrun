@@ -29,7 +29,7 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 
 ## Install drift check (`doctor`)
 
-`install-planrun.sh` writes `.growing/.planrun-manifest.json` (PlanRun version · guard sha256 · template schema · install time). `doctor` reads it back and reports four checks:
+`install-planrun.sh` writes `.growing/.planrun-manifest.json` (PlanRun version · guard sha256 · template schema · install time). `doctor` reads it back and reports five checks:
 
 | Check | Fails when |
 |-------|-----------|
@@ -37,6 +37,7 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 | `guard-files` | a tracked `scripts/*` file was edited after install, or differs from the reference copy |
 | `plan-template` | recorded template schema is older than this build, `plan.md` is missing, or core HTML meta is missing |
 | `packages` | installed `planrun` / `@planrun/*` versions disagree with each other, with the project record, or with the reference build |
+| `leftover` | a pre-unification remnant sits beside `.growing/` (bare `.dsh/` shell · surviving `.dsh/growth` · `.cursorGrowth`), or the project is still on a legacy tree |
 
 Exit codes: **0** no drift · **1** drift (each FAIL prints a `FIX:` line) · **2** cannot determine (not a PlanRun project). A check with nothing to compare against is `SKIP`, never a fabricated failure — including the npm channel still being unpublished.
 
@@ -47,8 +48,10 @@ Reference copy resolution order: `--expect-guard` → `--source` → `PLANRUN_HO
 Priority:
 
 1. `DSH_GROWTH_PLAN` — explicit path
-2. Walk up from **current working directory** for `.growing/plan.md` or `.growing/plan.md`
+2. Walk up from **current working directory** for `.growing/plan.md` (canonical); `.dsh/growth/plan.md` and `.cursorGrowth/plan.md` remain **read-only fallbacks** for pre-unification projects
 3. Fallback: PlanRun repo root (when `scripts/` live in the planrun checkout)
+
+Boundary: new installs and **all writes** go to `.growing/` only. `install-planrun.sh` migrates a legacy tree (`.dsh/growth` → `.growing`) on its next run, and `doctor`'s `leftover` check reports any remnant that still needs cleaning.
 
 Target projects: run `install-planrun.sh` to copy guard scripts to `scripts/` and merge npm scripts into `package.json`.
 

@@ -27,7 +27,7 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 
 ## 版本漂移体检（`doctor`）
 
-`install-planrun.sh` 会在 `.growing/.planrun-manifest.json` 落一份清单（PlanRun 版本 · guard sha256 · 模板 schema · 安装时间）。`doctor` 把它读回来，报四项检查：
+`install-planrun.sh` 会在 `.growing/.planrun-manifest.json` 落一份清单（PlanRun 版本 · guard sha256 · 模板 schema · 安装时间）。`doctor` 把它读回来，报五项检查：
 
 | 检查 | 何时 FAIL |
 |------|-----------|
@@ -35,6 +35,7 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 | `guard-files` | 受管 `scripts/*` 安装后被改动，或与参考副本不一致 |
 | `plan-template` | 清单记录的模板 schema 落后于当前构建、`plan.md` 缺失、或缺核心 HTML meta |
 | `packages` | 已装的 `planrun` / `@planrun/*` 版本互相不一致、与项目记录不一致、或落后于参考构建 |
+| `leftover` | `.growing/` 旁有统一前的残留（`.dsh/` 空壳 · 遗留的 `.dsh/growth` · `.cursorGrowth`），或项目还停留在旧目录树 |
 
 退出码：**0** 无漂移 · **1** 有漂移（每条 FAIL 都给 `FIX:`）· **2** 无法判定（不是 PlanRun 项目）。没有参照物可比的检查一律 `SKIP`，绝不凭空报错 —— 包括 npm 通道尚未发布时。
 
@@ -43,8 +44,10 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 ## plan 路径解析
 
 1. `DSH_GROWTH_PLAN` — 显式路径  
-2. 从 **当前 cwd** 向上找 `.growing/plan.md` 或 `.growing/plan.md`  
+2. 从 **当前 cwd** 向上找 `.growing/plan.md`（规范路径）；`.dsh/growth/plan.md` 与 `.cursorGrowth/plan.md` 仅为统一前旧项目的**只读回退**  
 3. 回退：PlanRun 本仓根（含 `scripts/` 时）
+
+边界：新安装与**一切写入**只走 `.growing/`。`install-planrun.sh` 下次运行会自动迁移旧树（`.dsh/growth` → `.growing`），`doctor` 的 `leftover` 检查会报告仍需清理的残留。
 
 目标项目：跑 `install-planrun.sh` 复制 guard 到 `scripts/` 并合并 `package.json` scripts。
 

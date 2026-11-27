@@ -61,6 +61,8 @@ pnpm dsh plugin --profile web add "file:$PLANRUN_HOME/dist-local/bundle-planrun"
 
 会在 Git 项目根创建 `.growing/`（plan · learn · archive）。
 
+统一前的旧安装把 growth 种在 `.dsh/growth/`（更早是 `.cursorGrowth/`）——这些旧树只是**只读回退**：guard 仍可读，但新安装与一切写入只走 `.growing/`。重跑 `install-planrun.sh` 会自动迁移旧树，`doctor` 的 `leftover` 检查会报告残留。
+
 ## 4. Workflow guard（Sprint 闸门）
 
 `sprint-plan` 写好 plan 并设 `PLAN_APPROVED` 后，**`run`** 前先：
