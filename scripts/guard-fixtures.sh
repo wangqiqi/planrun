@@ -36,8 +36,13 @@
 #                  hard-constraint lines, ≤2200 chars) — enabled only when the
 #                  ledger exists so fresh projects stay byte-identical, and the
 #                  shell guard and TS plan-parser must answer byte-for-byte
+#   fake-green     a green acceptance over tests that never fail is a fake
+#                  green; with DSH_GUARD_REVERT_CHECK=1 task-verify stashes the
+#                  uncommitted changes and re-runs VERIFY — it must go red, and
+#                  the stash must always be popped back (the 09:25 incident's
+#                  lesson: never let a check strand the working tree)
 #
-# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|all]
+# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|all]
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -67,6 +72,8 @@ run_guard() {
     DSH_GUARD_FALLBACK_VERIFY="${FIX_FALLBACK:-}" \
     DSH_GUARD_EXEC="${FIX_EXEC:-true}" \
     DSH_GUARD_RETRO_GATE="${FIX_RETRO_GATE:-false}" \
+    DSH_GUARD_REVERT_CHECK="${FIX_REVERT:-}" \
+    DSH_GUARD_REVERT_ROOT="${FIX_REVERT_ROOT:-}" \
     "$BASH_BIN" "$GUARD" "$@" 2>&1)"
   RC=$?
 }
@@ -1050,6 +1057,91 @@ EOF
   fi
 }
 
+# -------------------------------------------------------------- fake-green ---
+case_fake_green() {
+  echo "==> fake-green: revert-must-go-red（stash 改动后验证仍绿 → 假绿）"
+  local dir plan
+
+  # mk_green_repo <name> <real|fake> — temp git repo with a committed baseline
+  # lib.js, an acceptance script (always 0), a plan wired to verify.sh, and
+  # ONE uncommitted change (lib.js → NEW). real: verify depends on the change
+  # (grep NEW); fake: verify always passes (exit 0).
+  mk_green_repo() {
+    dir="$TMP/fake-green-$1"
+    rm -rf "$dir"
+    mkdir -p "$dir/.growing"
+    printf 'old\n' >"$dir/lib.js"
+    if [[ "$2" == "real" ]]; then
+      printf '#!/usr/bin/env bash\ngrep -q NEW "%s/lib.js"\n' "$dir" >"$dir/verify.sh"
+    else
+      printf '#!/usr/bin/env bash\nexit 0\n' >"$dir/verify.sh"
+    fi
+    printf '#!/usr/bin/env bash\nexit 0\n' >"$dir/accept.sh"
+    plan="$dir/.growing/plan.md"
+    cat >"$plan" <<EOF
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-10-09 -->
+<!-- SPRINT: SPRINT-FIX -->
+<!-- ACTIVE: TASK-001 -->
+<!-- VERIFY: bash $dir/verify.sh -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | a | P0 | 🔧 | bash $dir/accept.sh | lib.js |
+
+**执行顺序**: \`TASK-001\`
+EOF
+    # verify/accept/plan must be TRACKED: a stash only preserves the committed
+    # state, so an untracked verify.sh would vanish with the stash and the
+    # re-run would fail with "no such file" — a fake red that reads as green.
+    git -C "$dir" init -q
+    git -C "$dir" add lib.js verify.sh accept.sh .growing/plan.md
+    git -C "$dir" -c user.name=fixture -c user.email=fixture@planrun.local commit -qm baseline
+    printf 'NEW\n' >"$dir/lib.js"
+  }
+
+  # 1) 真绿：verify 依赖新行为 → stash 后转红 → 检查通过，改动 pop 回位
+  mk_green_repo real real
+  FIX_REVERT=1 FIX_REVERT_ROOT="$dir"
+  run_guard "$plan" task-verify
+  if [[ "$RC" -eq 0 && "$OUT" == *"OK: revert 检查通过"* ]]; then
+    pass "fake-green: 真绿（stash 后转红）→ 检查通过"
+  else
+    fail "fake-green: 真绿应通过（rc=${RC}）：$OUT"
+  fi
+  if [[ "$(cat "$dir/lib.js")" == "NEW" ]]; then
+    pass "fake-green: pop 后改动完整回位（lib.js=NEW）"
+  else
+    fail "fake-green: 改动没有 pop 回来（lib.js=$(cat "$dir/lib.js" 2>/dev/null)）"
+  fi
+
+  # 2) 假绿：verify 永远绿 → stash 后仍绿 → FAIL，且改动必须 pop 回位
+  mk_green_repo fakegreen fake
+  FIX_REVERT=1 FIX_REVERT_ROOT="$dir"
+  run_guard "$plan" task-verify
+  if [[ "$RC" -eq 1 && "$OUT" == *"测试没有保护这个改动"* ]]; then
+    pass "fake-green: 假绿（stash 后仍绿）→ FAIL 并点名"
+  else
+    fail "fake-green: 假绿应被拦（rc=${RC}）：$OUT"
+  fi
+  if [[ "$(cat "$dir/lib.js" 2>/dev/null)" == "NEW" ]]; then
+    pass "fake-green: 判假绿后改动仍完整回位（不吞工作区）"
+  else
+    fail "fake-green: 判假绿吞了改动（lib.js=$(cat "$dir/lib.js" 2>/dev/null)）"
+  fi
+
+  # 3) 默认关：不设开关时行为与旧版一致（永不 stash）
+  mk_green_repo off fake
+  FIX_REVERT= FIX_REVERT_ROOT=
+  run_guard "$plan" task-verify
+  if [[ "$RC" -eq 0 && "$OUT" != *"revert"* ]]; then
+    pass "fake-green: 默认关闭 → 无 revert 行为（rc=0）"
+  else
+    fail "fake-green: 默认应关闭（rc=${RC}）：$OUT"
+  fi
+  FIX_REVERT_ROOT=""
+}
+
 case "${MODE}" in
   bad-plan) case_bad_plan ;;
   fallback-fail) case_fallback_fail ;;
@@ -1061,6 +1153,7 @@ case "${MODE}" in
   lessons) case_lessons ;;
   retro-gate) case_retro_gate ;;
   next-inject) case_next_inject ;;
+  fake-green) case_fake_green ;;
   all)
     case_bad_plan
     case_fallback_fail
@@ -1072,9 +1165,10 @@ case "${MODE}" in
     case_lessons
     case_retro_gate
     case_next_inject
+    case_fake_green
     ;;
   *)
-    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|all）" >&2
+    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|all）" >&2
     exit 2
     ;;
 esac

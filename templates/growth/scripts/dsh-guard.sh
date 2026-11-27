@@ -17,6 +17,16 @@ EXEC_ENABLED="${DSH_GUARD_EXEC:-true}"
 # exist under <growth>/learn/retros/<id>.md and is auto-recorded into the
 # lessons ledger. false keeps task-verify acceptance-only.
 RETRO_GATE_ENABLED="${DSH_GUARD_RETRO_GATE:-true}"
+# Revert-must-go-red (fake-green guard, absorbed from dsh-workplan g1.5):
+# opt-in. After a passing acceptance, stash the uncommitted changes and re-run
+# VERIFY — it must go red. Still green means the tests do not actually protect
+# this change. DSH_GUARD_REVERT_ROOT lets fixtures point at a temp repo.
+REVERT_CHECK_ENABLED="${DSH_GUARD_REVERT_CHECK:-}"
+case "$REVERT_CHECK_ENABLED" in
+  1|true) REVERT_CHECK_ENABLED="true" ;;
+  *) REVERT_CHECK_ENABLED="" ;;
+esac
+REVERT_GIT_ROOT="${DSH_GUARD_REVERT_ROOT:-$ROOT}"
 
 resolve_plan_file() {
   local candidate dir plan_env
@@ -362,6 +372,11 @@ task_verify() {
     if [[ "$rc" -ne 0 ]]; then
       return "$rc"
     fi
+    rc=0
+    revert_check "$id" || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+      return "$rc"
+    fi
     retro_gate "$id"
     return $?
   fi
@@ -374,6 +389,11 @@ task_verify() {
   # A failing fallback verify used to be swallowed and reported as SKIP/exit 0,
   # which turned "verify never ran" into "verify passed".
   if run_fallback_verify; then
+    rc=0
+    revert_check "$id" || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+      return "$rc"
+    fi
     retro_gate "$id"
     return $?
   else
@@ -386,6 +406,51 @@ task_verify() {
   fi
   echo "FAIL: 回退校验失败（exit ${rc}）—— 验收未通过" >&2
   return "$rc"
+}
+
+# Revert-must-go-red: a green acceptance is only as good as the tests behind
+# it. Stash the working-tree changes, re-run VERIFY, and the result MUST be
+# red — if it stays green, nothing in the suite depends on this change (fake
+# green). Safety invariants: the stash is always popped (even on a failing
+# verify, because the re-run sits in a subshell so `set -e` cannot abort the
+# guard mid-stash); a failed pop is a loud FAIL telling the user to recover
+# manually; a missing git repo or a clean tree degrades to SKIP/WARN.
+revert_check() {
+  local id="$1"
+  if [[ "$REVERT_CHECK_ENABLED" != "true" ]]; then
+    return 0
+  fi
+  if ! git -C "$REVERT_GIT_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+    echo "WARN: 非 git 仓库（$REVERT_GIT_ROOT）—— 跳过 revert 检查"
+    return 0
+  fi
+  if [[ -z "$(git -C "$REVERT_GIT_ROOT" status --porcelain)" ]]; then
+    echo "SKIP: 无未提交改动 —— 没有可回退的验收对象"
+    return 0
+  fi
+  local verify_cmd rc
+  verify_cmd="$(plan_verify)"
+  if ! git -C "$REVERT_GIT_ROOT" stash push --include-untracked -m "dsh-guard revert-check ${id}" >/dev/null 2>&1; then
+    echo "WARN: git stash 失败 —— 跳过 revert 检查（工作区保持原样）"
+    return 0
+  fi
+  # Subshell: a failing verify must not trip `set -e` and strand the stash.
+  if (cd "$ROOT" && eval "$verify_cmd") >/dev/null 2>&1; then
+    rc=0
+  else
+    rc=$?
+  fi
+  if ! git -C "$REVERT_GIT_ROOT" stash pop >/dev/null 2>&1; then
+    echo "FAIL: stash pop 失败 —— 改动可能留在 stash 里（git stash list 查看，手工恢复）"
+    return 1
+  fi
+  if [[ "$rc" -eq 0 ]]; then
+    echo "FAIL: 回退改动后验证仍绿（revert-must-go-red）—— 测试没有保护这个改动"
+    echo "      FIX: 让测试依赖新行为（先红后绿）；或确认该验收不靠测试兜底"
+    return 1
+  fi
+  echo "OK: revert 检查通过（改动被 stash 后验证转红 —— 测试确实保护了这个改动）"
+  return 0
 }
 
 # Auto-inject lessons right after next-task answers: the dispatch moment is
@@ -524,6 +589,8 @@ Plan 路径（优先级）:
   DSH_GUARD_FALLBACK_VERIFY  描述性验收回退脚本（默认 ./scripts/verify-planrun.sh）
   DSH_GUARD_EXEC           true（默认）| false；false 时只打印验收/VERIFY 命令而不执行
   DSH_GUARD_RETRO_GATE     true（默认）| false；true 时 TASK-* 验收绿后须有复盘四件套（自动落账 ledger），SPIKE/DOC/REV 豁免
+  DSH_GUARD_REVERT_CHECK   关（默认）| 1/true；验收绿后 stash 未提交改动重跑 VERIFY，必须转红，仍绿 → FAIL（测试不保护改动 · 防假绿）
+  DSH_GUARD_REVERT_ROOT    revert 检查用的 git 仓库根（默认 guard 所在仓库；fixture 指向临时仓库）
 EOF
     ;;
   *)
