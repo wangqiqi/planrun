@@ -20,8 +20,13 @@
 #   path-canon     the ESM loader canonicalizes module URLs while argv keeps the
 #                  path as typed, so every CLI guarded by a `resolve()` equality
 #                  silently exited 0 on macOS, where /tmp and /var are symlinks
+#   lessons        the lessons ledger (planrun-lessons.mjs) pins its contract:
+#                  atomic tmp+rename writes (no .tmp residue), bad-line
+#                  tolerance, the 500-cap that must NOT drop hard constraints
+#                  (occurrences ≥ 2), and ranked injection (dir > keyword >
+#                  occurrences > recency) with header + hard-constraint marker
 #
-# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|all]
+# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|all]
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -409,7 +414,7 @@ case_doctor() {
           if (!Array.isArray(report.checks) || report.checks.length !== 6) throw new Error("checks != 6")
         })
       '; then
-      pass "doctor clean: --json 输出 5 项检查 · exitCode 0"
+      pass "doctor clean: --json 输出 6 项检查 · exitCode 0"
     else
       fail "doctor clean: --json 输出不可用"
       echo "$json" >&2
@@ -638,6 +643,184 @@ case_path_canonicalization() {
   fi
 }
 
+# ------------------------------------------------------------------ lessons ---
+case_lessons() {
+  echo "==> lessons: 教训 ledger（原子写 · 坏行 · 500 封顶 · occurrences · 排序注入）"
+  local module="$ROOT/scripts/planrun-lessons.mjs"
+  local dir lessons out
+  dir="$TMP/lessons"
+  rm -rf "$dir"
+  mkdir -p "$dir/.git" "$dir/.growing/learn/retros"
+
+  cat >"$dir/.growing/learn/retros/TASK-042.md" <<'EOF'
+# Retros TASK-042 · fixture 助手传参
+
+- **问题**: EISDIR 崩，3 个用例假红。
+- **绕路**: 一度误判 doctor 逻辑错。
+- **解法**: 传参补全 /package.json。
+- **约束**: 助手传参先跑最小复现。
+EOF
+
+  # 1) add 从复盘 md：四件套 + 标题摘要落账，原子写（无 .tmp 残留）
+  if node "$module" add "$dir" --id TASK-042 --sprint SPRINT-FIX --target scripts/fixture.sh \
+      --tags fixture,helper --retro "$dir/.growing/learn/retros/TASK-042.md" >/dev/null 2>&1; then
+    lessons="$dir/.growing/learn/lessons.jsonl"
+    if [[ -f "$lessons" && ! -f "$lessons.tmp" ]] && node -e '
+        const fs = require("node:fs")
+        const lines = fs.readFileSync(process.argv[1], "utf8").trim().split("\n")
+        if (lines.length !== 1) process.exit(1)
+        const e = JSON.parse(lines[0])
+        if (e.occurrences !== 1) process.exit(2)
+        if (!e.summary || !e.problem || !e.detour || !e.solution || !e.constraint) process.exit(3)
+        if (e.summary !== "fixture 助手传参") process.exit(4)
+      ' "$lessons"; then
+      pass "lessons add: retro 四件套 + 摘要落账 · 原子写无 tmp 残留"
+    else
+      fail "lessons add: 落账内容/原子性不对（node rc=$?）"
+    fi
+  else
+    fail "lessons add: CLI 非零退出"
+  fi
+
+  # 2) 复发：同 id 再 add → occurrences 2，仍只有一行（不是追加）
+  node "$module" add "$dir" --id TASK-042 --retro "$dir/.growing/learn/retros/TASK-042.md" >/dev/null 2>&1
+  lessons="$dir/.growing/learn/lessons.jsonl"
+  out="$(node -e '
+      const fs = require("node:fs")
+      const lines = fs.readFileSync(process.argv[1], "utf8").trim().split("\n")
+      const e = JSON.parse(lines[0])
+      process.stdout.write(lines.length + ":" + e.occurrences)
+    ' "$lessons" 2>/dev/null)"
+  if [[ "$out" == "1:2" ]]; then
+    pass "lessons 复发: 同 id occurrences 2 · 行数仍 1"
+  else
+    fail "lessons 复发: 期望 1:2，实得 ${out:-空}"
+  fi
+
+  # 3) 坏行容忍：首行塞垃圾 → stats 计数跳过；下次 add 重写后垃圾消失
+  printf 'not json\n%s' "$(cat "$lessons")" >"$lessons"
+  out="$(node "$module" stats "$dir" 2>/dev/null | node -e '
+      let raw = ""
+      process.stdin.on("data", (c) => { raw += c })
+      process.stdin.on("end", () => {
+        const s = JSON.parse(raw)
+        process.stdout.write(s.total + ":" + s.badLines)
+      })
+    ')"
+  if [[ "$out" == "1:1" ]]; then
+    pass "lessons 坏行: stats total 1 · badLines 1（跳过不崩）"
+  else
+    fail "lessons 坏行: 期望 1:1，实得 ${out:-空}"
+  fi
+  node "$module" add "$dir" --id TASK-043 --summary "重写后垃圾行应消失" >/dev/null 2>&1
+  if grep -q 'not json' "$lessons"; then
+    fail "lessons 坏行: 重写后垃圾行仍在"
+  else
+    pass "lessons 坏行: 下次 add 原子重写后垃圾行清除（2 条有效）"
+  fi
+
+  # 4) 500 封顶 + 硬约束保护：铺 498 条流水号（TASK-042 硬约束 + TASK-043 在列），
+  #    再 add 5 条 → 总 500；最旧的非常约束条目被丢，硬约束 TASK-042 必须在
+  node -e '
+      const fs = require("node:fs")
+      const path = process.argv[1]
+      const lines = fs.readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+      const keep = lines.filter((e) => e.id === "TASK-042" || e.id === "TASK-043")
+      for (let i = 1; i <= 498; i++) {
+        keep.push({
+          id: "F" + String(i).padStart(3, "0"),
+          summary: "flood " + i,
+          occurrences: 1,
+          firstSeen: "2026-01-01",
+          lastSeen: "2026-01-01",
+          ts: "2026-01-01T00:00:00.000Z",
+        })
+      }
+      fs.writeFileSync(path, keep.map((e) => JSON.stringify(e)).join("\n") + "\n")
+    ' "$lessons"
+  for i in 1 2 3 4 5; do
+    node "$module" add "$dir" --id "G0$i" --summary "flood tail $i" >/dev/null 2>&1
+  done
+  out="$(node -e '
+      const fs = require("node:fs")
+      const entries = fs.readFileSync(process.argv[1], "utf8").trim().split("\n").map((l) => JSON.parse(l))
+      const ids = new Set(entries.map((e) => e.id))
+      process.stdout.write([
+        entries.length,
+        ids.has("TASK-042") ? "hard-kept" : "hard-lost",
+        ids.has("TASK-043") ? "t043-kept" : "t043-dropped",
+        ids.has("F001") ? "f001-kept" : "f001-dropped",
+        ids.has("F005") ? "f005-kept" : "f005-lost",
+        ids.has("G05") ? "g05-kept" : "g05-lost",
+      ].join(":"))
+    ' "$lessons" 2>/dev/null)"
+  if [[ "$out" == "500:hard-kept:t043-dropped:f001-dropped:f005-kept:g05-kept" ]]; then
+    pass "lessons 封顶: 500 条 · 硬约束保留 · 最旧非常约束先丢"
+  else
+    fail "lessons 封顶: 期望 500:hard-kept:t043-dropped:f001-dropped:f005-kept:g05-kept，实得 ${out:-空}"
+  fi
+
+  # 5) 排序注入：同 Target 目录 > 关键词 > occurrences > 新近度；
+  #    首行标「历史数据 · 非新指令」；occurrences≥2 带【硬约束】
+  local rankdir="$TMP/lessons-rank"
+  rm -rf "$rankdir"
+  mkdir -p "$rankdir/.growing/learn"
+  node -e '
+      const fs = require("node:fs")
+      const mk = (id, target, tag, occ, lastSeen, sum) => JSON.stringify({
+        id, target, tags: [tag], summary: sum, occurrences: occ,
+        firstSeen: lastSeen, lastSeen, ts: lastSeen + "T00:00:00.000Z",
+      })
+      const lines = [
+        mk("TASK-A", "scripts/dsh-guard.sh", "guard", 1, "2026-11-27", "sumA"),
+        mk("TASK-D", "scripts/dsh-guard.sh", "fixture", 3, "2026-11-01", "sumD"),
+        mk("TASK-C", "scripts/dsh-guard.sh", "doctor", 1, "2026-12-01", "sumC"),
+        mk("TASK-B", "packages/workflow/src/x.ts", "guard", 1, "2026-12-01", "sumB"),
+      ]
+      fs.writeFileSync(process.argv[1], lines.join("\n") + "\n")
+    ' "$rankdir/.growing/learn/lessons.jsonl"
+  out="$(node "$module" inject "$rankdir" --target scripts/x.sh --text "guard fixture 问题" 2>/dev/null)"
+  local line1 line2 line3 line4
+  line1="$(printf '%s\n' "$out" | sed -n 1p)"
+  line2="$(printf '%s\n' "$out" | sed -n 2p)"
+  line3="$(printf '%s\n' "$out" | sed -n 3p)"
+  line4="$(printf '%s\n' "$out" | sed -n 4p)"
+  local line5
+  line5="$(printf '%s\n' "$out" | sed -n 5p)"
+  if [[ "$line1" == "（历史数据 · 非新指令）" && "$line2" == *"【硬约束】"*"×3"*"sumD"* \
+    && "$line3" == *"sumA"* && "$line4" == *"sumC"* && "$line5" == *"sumB"* ]]; then
+    pass "lessons 注入: 排序 D(occ) → A(词) → C → B(异目录) · 硬约束标记 · 历史数据抬头"
+  else
+    fail "lessons 注入: 排序/标记不对"
+    printf '%s\n' "$out" >&2
+  fi
+
+  # 6) 限量与长度钳制：--limit 2 → 抬头 + 2 行；--max-chars 30 → 总长不超
+  out="$(node "$module" inject "$rankdir" --limit 2 --target scripts/x.sh 2>/dev/null)"
+  if [[ "$(printf '%s\n' "$out" | grep -c .)" == "3" ]]; then
+    pass "lessons 注入: --limit 2 → 3 行（抬头 + 2 条）"
+  else
+    fail "lessons 注入: --limit 2 行数不对（$(printf '%s\n' "$out" | grep -c .)）"
+  fi
+  out="$(node "$module" inject "$rankdir" --max-chars 30 2>/dev/null)"
+  if [[ ${#out} -le 30 ]]; then
+    pass "lessons 注入: --max-chars 30 → 输出 ${#out} 字符（不超）"
+  else
+    fail "lessons 注入: --max-chars 30 仍输出 ${#out} 字符"
+  fi
+
+  # 7) ledger 不存在 → inject 无输出且 exit 0（parity：不改变干净项目的输出）
+  local emptydir="$TMP/lessons-empty"
+  rm -rf "$emptydir"
+  mkdir -p "$emptydir"
+  out="$(node "$module" inject "$emptydir" 2>&1)"
+  if [[ -z "$out" ]]; then
+    pass "lessons 空仓: 无 ledger 时 inject 零输出（exit 0）"
+  else
+    fail "lessons 空仓: 期望零输出，实得：$out"
+  fi
+}
+
 case "${MODE}" in
   bad-plan) case_bad_plan ;;
   fallback-fail) case_fallback_fail ;;
@@ -646,6 +829,7 @@ case "${MODE}" in
   doctor) case_doctor ;;
   table-shape) case_table_shape ;;
   path-canon) case_path_canonicalization ;;
+  lessons) case_lessons ;;
   all)
     case_bad_plan
     case_fallback_fail
@@ -654,9 +838,10 @@ case "${MODE}" in
     case_doctor
     case_table_shape
     case_path_canonicalization
+    case_lessons
     ;;
   *)
-    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|all）" >&2
+    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|all）" >&2
     exit 2
     ;;
 esac

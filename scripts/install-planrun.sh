@@ -114,7 +114,7 @@ fi
 if [[ "$INSTALL_GUARD" == true ]]; then
   TARGET_SCRIPTS="$TARGET/scripts"
   mkdir -p "$TARGET_SCRIPTS"
-  for f in dsh-guard.sh plan-parse.sh planrun-manifest.mjs planrun-doctor.mjs; do
+  for f in dsh-guard.sh plan-parse.sh planrun-manifest.mjs planrun-doctor.mjs planrun-lessons.mjs; do
     src="$SOURCE/templates/growth/scripts/$f"
     dest="$TARGET_SCRIPTS/$f"
     if [[ ! -f "$dest" ]]; then

@@ -46,6 +46,7 @@ export const TRACKED_FILES = [
   'scripts/dsh-guard.sh',
   'scripts/plan-parse.sh',
   'scripts/run-bash.mjs',
+  'scripts/planrun-lessons.mjs',
 ]
 
 export function manifestPath(projectRoot, { forWrite = false } = {}) {
