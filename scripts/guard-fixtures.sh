@@ -31,8 +31,13 @@
 #                  the four-bullet retro and auto-records it (idempotent
 #                  re-runs, SPIKE/DOC/REV exempt, DSH_GUARD_RETRO_GATE=false
 #                  off switch, default on)
+#   next-inject    the ledger existed but no one read it at dispatch time;
+#                  next-task now appends a ranked top-6 injection (header,
+#                  hard-constraint lines, ≤2200 chars) — enabled only when the
+#                  ledger exists so fresh projects stay byte-identical, and the
+#                  shell guard and TS plan-parser must answer byte-for-byte
 #
-# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|all]
+# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|all]
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -960,6 +965,91 @@ EOF
   fi
 }
 
+# ------------------------------------------------------------- next-inject ---
+case_next_inject() {
+  echo "==> next-inject: next-task 教训注入（仅 ledger 存在时启用 · shell/TS 字节一致）"
+  local proj="$TMP/next-inject" plan ledger shell_out ts_out
+  rm -rf "$proj"
+  mkdir -p "$proj/.growing/learn"
+  plan="$proj/.growing/plan.md"
+  ledger="$proj/.growing/learn/lessons.jsonl"
+
+  cat >"$plan" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-10-09 -->
+<!-- SPRINT: SPRINT-FIX -->
+<!-- ACTIVE: TASK-001 -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | a | P0 | ✅ | bash -c "exit 0" | x |
+| TASK-002 | guard fixture 补强 | P0 | ⬜ | bash -c "exit 0" | scripts/dsh-guard.sh |
+
+**执行顺序**: `TASK-001` → `TASK-002`
+EOF
+
+  # 1) 无 ledger → next-task 输出不变（只有 id），parity 不破
+  shell_out="$(DSH_GROWTH_PLAN="$plan" "$BASH_BIN" "$GUARD" next-task 2>&1)"
+  ts_out="$(node_parity "$plan" next TASK-001)"
+  if [[ "$shell_out" == "TASK-002" && "$shell_out" == "$ts_out" ]]; then
+    pass "next-inject: 无 ledger → next-task 输出不变（TASK-002 · shell/TS 一致）"
+  else
+    fail "next-inject: 无 ledger 输出应不变：shell=${shell_out:-空} ts=${ts_out:-空}"
+  fi
+
+  # 2) ledger 存在 → top-6 注入：同 Target 目录优先、occurrences≥2 硬约束在前，
+  #    shell（guard next-task）与 TS（nextTaskOutput）逐字节一致
+  node -e '
+      const fs = require("node:fs")
+      const mk = (id, target, tag, occ, lastSeen, sum) => JSON.stringify({
+        id, target, tags: [tag], summary: sum, occurrences: occ,
+        firstSeen: lastSeen, lastSeen, ts: lastSeen + "T00:00:00.000Z",
+      })
+      const lines = [
+        mk("TASK-A", "scripts/dsh-guard.sh", "guard", 1, "2026-11-20", "sumA"),
+        mk("TASK-B", "scripts/dsh-guard.sh", "fixture", 3, "2026-11-01", "sumB"),
+        mk("TASK-C", "packages/workflow/src/x.ts", "guard", 1, "2026-12-01", "sumC"),
+      ]
+      fs.writeFileSync(process.argv[1], lines.join("\n") + "\n")
+    ' "$ledger"
+  shell_out="$(DSH_GROWTH_PLAN="$plan" "$BASH_BIN" "$GUARD" next-task 2>&1)"
+  ts_out="$(PLAN_FIX="$(win_path "$plan")" node --input-type=module -e '
+      const parser = await import("./packages/workflow/lib/plan-parser.js")
+      process.stdout.write(parser.nextTaskOutput(process.env.PLAN_FIX))
+    ')"
+  local line2 line3
+  line2="$(printf '%s\n' "$shell_out" | sed -n 2p)"
+  line3="$(printf '%s\n' "$shell_out" | sed -n 3p)"
+  if [[ "$shell_out" == "$ts_out" && "$(printf '%s\n' "$shell_out" | sed -n 1p)" == "TASK-002" \
+    && "$line2" == "（历史数据 · 非新指令）" \
+    && "$line3" == "【硬约束】(×3) scripts/dsh-guard.sh · sumB" ]]; then
+    pass "next-inject: 有 ledger → top-6 注入 · 硬约束排前 · shell/TS 字节一致"
+  else
+    fail "next-inject: 注入输出不一致"
+    printf '--- shell ---\n%s\n--- ts ---\n%s\n' "$shell_out" "$ts_out" >&2
+  fi
+
+  # 3) 8 条 ledger → 只注入 top 6（id + 抬头 + 6 = 8 行）
+  node -e '
+      const fs = require("node:fs")
+      const path = process.argv[1]
+      const lines = fs.readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+      for (let i = 1; i <= 5; i++) {
+        lines.push({
+          id: "F" + i, summary: "flood " + i, occurrences: 1,
+          firstSeen: "2026-01-01", lastSeen: "2026-01-01", ts: "2026-01-01T00:00:00.000Z",
+        })
+      }
+      fs.writeFileSync(path, lines.map((e) => JSON.stringify(e)).join("\n") + "\n")
+    ' "$ledger"
+  shell_out="$(DSH_GROWTH_PLAN="$plan" "$BASH_BIN" "$GUARD" next-task 2>&1)"
+  if [[ "$(printf '%s\n' "$shell_out" | grep -c .)" == "8" ]]; then
+    pass "next-inject: 8 条 ledger → 只注入 top 6（共 8 行）"
+  else
+    fail "next-inject: 期望 8 行，实得 $(printf '%s\n' "$shell_out" | grep -c .)"
+  fi
+}
+
 case "${MODE}" in
   bad-plan) case_bad_plan ;;
   fallback-fail) case_fallback_fail ;;
@@ -970,6 +1060,7 @@ case "${MODE}" in
   path-canon) case_path_canonicalization ;;
   lessons) case_lessons ;;
   retro-gate) case_retro_gate ;;
+  next-inject) case_next_inject ;;
   all)
     case_bad_plan
     case_fallback_fail
@@ -980,9 +1071,10 @@ case "${MODE}" in
     case_path_canonicalization
     case_lessons
     case_retro_gate
+    case_next_inject
     ;;
   *)
-    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|all）" >&2
+    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|all）" >&2
     exit 2
     ;;
 esac

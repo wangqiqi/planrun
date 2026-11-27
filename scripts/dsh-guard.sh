@@ -388,6 +388,26 @@ task_verify() {
   return "$rc"
 }
 
+# Auto-inject lessons right after next-task answers: the dispatch moment is
+# where a project's own history is most useful. Enabled only when the ledger
+# exists (a fresh project's output stays byte-identical — that is what keeps
+# the shell/TS parity fixture green); missing node or module degrades silently.
+next_lessons_inject() {
+  local id="$1"
+  local growth_dir project_root module target text
+  [[ -n "$id" && "$id" != "(none)" ]] || return 0
+  growth_dir="$(dirname "$PLAN")"
+  [[ -f "$growth_dir/learn/lessons.jsonl" ]] || return 0
+  module="$ROOT/scripts/planrun-lessons.mjs"
+  [[ -f "$module" ]] || return 0
+  command -v node >/dev/null 2>&1 || return 0
+  project_root="$(dirname "$growth_dir")"
+  target="$(strip_backticks "$(plan_task_landing "$id")")"
+  text="$(plan_task_row_field "$id" 3)"
+  node "$module" inject "$project_root" --limit 6 --max-chars 2200 \
+    --target "$target" --text "$text" 2>/dev/null || return 0
+}
+
 print_status() {
   echo "=== dsh-guard status ==="
   echo "plan: ${PLAN:-（未找到）}"
@@ -460,7 +480,9 @@ case "$cmd" in
     ;;
   next-task)
     require_plan || exit 1
-    plan_next_task
+    next_id="$(plan_next_task)"
+    printf '%s\n' "$next_id"
+    next_lessons_inject "$next_id"
     ;;
   active)
     require_plan || exit 1
@@ -486,7 +508,7 @@ case "$cmd" in
   task-verify   任务级验收（优先验收列；可传 TASK_ID）
   verify        全量 VERIFY（打版前 / P0 闭合）
   plan-check    plan handoff 结构检查
-  next-task     按执行顺序解析下一 ⬜ ID
+  next-task     按执行顺序解析下一 ⬜ ID（有 lessons ledger 时附 top-6 教训注入）
   doctor        版本漂移体检（guard 脚本 · 模板 schema · 包版本 · 清单 · repo vs profile）
   active        当前 ACTIVE 任务 ID
   pending       待办 ⬜ 数量
