@@ -6,8 +6,46 @@
 
 - **`doctor` leftover check** — reports pre-unification growth remnants next to `.growing/`
   (bare `.dsh/` shell · surviving `.dsh/growth` · `.cursorGrowth`, and un-migrated legacy trees)
-  with a `FIX:` line; doctor now reports five checks. Guard fixture matrix gains three cases:
+  with a `FIX:` line. Guard fixture matrix gains three cases:
   `leftover-shell` · `leftover-coexist` · `legacy-only`.
+- **`doctor` repo-drift check (sixth check)** — when the project root *is* the planrun source
+  repo (dogfood), the repo's own `package.json` version is the mandatory reference: a profile
+  with an installed planrun older than the repo is drift → FAIL with a `FIX:` line (reinstall
+  the bundle). A fixture simulates a stale profile.
+- **Lessons ledger** (`scripts/planrun-lessons.mjs`, mirrored in `templates/growth/scripts/`) —
+  per-project `.growing/learn/lessons.jsonl` with `add` / `inject` / `stats` subcommands:
+  atomic tmp+rename writes, bad-line skipping, 500-entry cap, per-lesson occurrence counts used
+  for ranking. The byte-identical manifest grows to five files (guard `cmp` · `TRACKED_FILES` ·
+  install copy list).
+- **Retro gate on `task-verify`** — after acceptance passes, `TASK-*` tasks must carry
+  `.growing/learn/retros/<ID>.md` with the four bullets (问题 / 绕路 / 解法 / 约束); missing →
+  FAIL + FIX, present → the task's lesson is auto-appended to the ledger. SPIKE / DOC / REV
+  tasks are exempt.
+- **Next-task lesson injection** — `task-verify` output now opens with the top 6 lessons ranked
+  same-target-directory > same-project > keyword > occurrences > recency, capped at 2200 chars
+  and marked 「历史数据 · 非新指令」; a lesson with occurrences ≥ 2 gets a hard-constraint line.
+  Only active when the ledger exists, so parity with ledger-less projects is preserved.
+- **Revert-must-go-red (fake-green guard)** — opt-in via `DSH_GUARD_REVERT_CHECK=1`: after
+  acceptance goes green, `task-verify` stashes the uncommitted changes and re-runs VERIFY, which
+  must go red; still green → FAIL 「测试不保护这个改动」, and the stash is always popped. A
+  `fake-green` fixture covers both branches.
+- **Verify stamp + turn-end guard** — `dsh-guard.sh` gains `verify-stamp [id]` and
+  `fingerprint` subcommands (plus `DSH_GUARD_STAMP_ROOT` override); `task-verify` green and
+  project-tree `verify` green now write `.growing/.verify-stamp` (tmp+rename) — JSON
+  `{head, hash, at, task}` where `hash` = sha256 over `git rev-parse HEAD` + porcelain status +
+  `git diff HEAD --binary` + `hash-object` of every untracked non-ignored file.
+  `@planrun/workflow` rewires `agent/turn-stopping` into a three-gate chain (plan-mode
+  stand-down → turn guard → run-stop) that steers the agent back when (A) uncommitted
+  non-prose changes are not covered by a fresh stamp, or (B) the turn trails two consecutive
+  tool failures (unstick wins over evidence). Budget: ≤ 2 steers per `session:turn`, no
+  re-nudge when nothing changed, second nudge harder-worded; prose-only, gitignored, and
+  non-git trees are exempt; the handler never throws (warn-once logging).
+  `pnpm run fingerprint` / `pnpm run verify-stamp` aliases added at the root. Guard fixture
+  suite grows 65 → 76 (the `verify-stamp` case checks determinism, that tracked / untracked /
+  HEAD moves move the fingerprint, that `.growing/`-only changes do not, auto-stamping, and
+  non-git behaviour); workflow tests grow 21 → 35, including shell/TS fingerprint parity. The
+  stamp contract and the three gates are documented in the new `packages/workflow` README and
+  in a new `docs/en/workflow-hooks-map.md` section.
 
 ### Changed
 
@@ -17,6 +55,15 @@
   **all writes** go to `.growing/` only; `.dsh/growth/` and `.cursorGrowth/` stay **read-only
   fallbacks** for pre-unification projects, which `install-planrun.sh` auto-migrates on its next
   run.
+- **README verified-scope sections (en + zh)** — a four-dimension table (install channel ·
+  platform · DSH version · Node) separating what is verified from what is not, plus a
+  「known unverified」 list: the npm channel is unpublished, Win/macOS interactive sessions,
+  DSH versions past the current rc line, and offline/air-gapped installs (runtime deps are
+  fetched from the registry at install time).
+- **13 stale "current release" doc references** bumped from `#v1.9.2` to `#v1.9.3` across
+  `README.md`, `README.zh.md`, and `docs/{en,zh}/{install,publish,quickstart,subagents}.md`.
+- **`run` skill task loop** gains a turn-guard row: how to answer a steer — `pnpm run
+  fingerprint` to compare against the stamp, `verify-stamp` to re-stamp after a green verify.
 
 ### Removed
 
