@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`doctor` leftover check** — reports pre-unification growth remnants next to `.growing/`
+  (bare `.dsh/` shell · surviving `.dsh/growth` · `.cursorGrowth`, and un-migrated legacy trees)
+  with a `FIX:` line; doctor now reports five checks. Guard fixture matrix gains three cases:
+  `leftover-shell` · `leftover-coexist` · `legacy-only`.
+
+### Changed
+
+- **`.growing` is now the documented canonical growth path** — stale comments/usage that called
+  `.dsh/growth/` the primary location are reworded in `planrun-manifest.mjs`,
+  `planrun-doctor.mjs`, `copy-templates.mjs`, and the en/zh docs. Boundary: new installs and
+  **all writes** go to `.growing/` only; `.dsh/growth/` and `.cursorGrowth/` stay **read-only
+  fallbacks** for pre-unification projects, which `install-planrun.sh` auto-migrates on its next
+  run.
+
 ### Removed
 
 - **Super Cursor mother pack (`.cursor/`) dropped from this repo** — PlanRun is DSH-native: the
@@ -11,6 +27,10 @@
   paths inside this checkout are reworded to the separate mother repo. `.cursorignore` and the
   legacy untracked `.cursorGrowth/` working-copy stub are removed with it; guard/install scripts
   keep their `.cursorGrowth` read fallbacks for older user projects.
+- **Leftover empty `.dsh/` directory in the repo root** — residue of the pre-unification install
+  (its contents were `mv`'d to `.growing/`, the empty shell stayed). `.gitignore` now ignores
+  `.dsh/` wholesale instead of only `.dsh/growth/`, so a stray remnant can never reappear as an
+  untracked file.
 
 ## [1.9.3] - 2026-11-11
 
