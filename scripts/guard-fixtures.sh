@@ -384,7 +384,7 @@ expect_doctor_drift() { # expect_doctor_drift <label> <project> <needle>
 }
 
 case_doctor() {
-  echo "==> doctor: 版本漂移体检（干净 + 七类漂移 + 非项目）"
+  echo "==> doctor: 版本漂移体检（干净 + 九类漂移 + 非项目）"
   local dir json
 
   # 1) 干净安装：exit 0，且 --json 的四项检查一致
@@ -406,7 +406,7 @@ case_doctor() {
         process.stdin.on("end", () => {
           const report = JSON.parse(raw)
           if (report.exitCode !== 0) throw new Error(`exitCode ${report.exitCode}`)
-          if (!Array.isArray(report.checks) || report.checks.length !== 5) throw new Error("checks != 5")
+          if (!Array.isArray(report.checks) || report.checks.length !== 6) throw new Error("checks != 6")
         })
       '; then
       pass "doctor clean: --json 输出 5 项检查 · exitCode 0"
@@ -473,6 +473,76 @@ case_doctor() {
   printf '{"name":"legacy-fixture","scripts":{}}\n' >"$dir/package.json"
   printf '<!-- PLANNING: false -->\n' >"$dir/.dsh/growth/plan.md"
   expect_doctor_drift "legacy-only" "$dir" "未迁移"
+
+  # repo-vs-profile 三例：项目根伪装成 planrun 源仓库（package.json name=planrun +
+  # templates/growth/scripts 在位），假 profile 指向不同版本的已装 planrun ——
+  # omd 事故的泛化（profile 0.4.9 vs repo 0.5.1，没人吭声）。
+  make_repo_root() { # make_repo_root <dir> <repo-version>
+    node -e '
+      const fs = require("node:fs")
+      const file = process.argv[1]
+      const pkg = JSON.parse(fs.readFileSync(file, "utf8"))
+      pkg.name = "planrun"
+      pkg.version = process.argv[2]
+      fs.writeFileSync(file, JSON.stringify(pkg, null, 2))
+    ' "$1/package.json" "$2"
+    mkdir -p "$1/templates/growth/scripts"
+    cp "$ROOT/templates/growth/scripts/dsh-guard.sh" "$1/templates/growth/scripts/"
+  }
+  make_fake_profile() { # make_fake_profile <dir> <installed-version>
+    rm -rf "$1"
+    mkdir -p "$1/node_modules/planrun"
+    printf '{"name":"planrun","version":"%s"}\n' "$2" >"$1/node_modules/planrun/package.json"
+  }
+
+  # 10) profile 已装版本落后于 repo → exit 1 + 「落后于 repo」
+  dir="$(doctor_project repo-stale)"
+  make_repo_root "$dir" "2.0.0"
+  make_fake_profile "$TMP/fake-profile-repo-stale" "1.0.0"
+  OUT="$(DSH_PROFILE_DIR="$TMP/fake-profile-repo-stale" PLANRUN_HOME="$dir" \
+    node "$ROOT/scripts/planrun-doctor.mjs" --project "$dir" 2>&1)"
+  RC=$?
+  if [[ "$RC" -eq 1 && "$OUT" == *"落后于 repo"* ]]; then
+    pass "doctor repo-stale: exit 1 · 命中「落后于 repo」"
+  else
+    fail "doctor repo-stale: 期望 exit 1 + 「落后于 repo」（实得 exit $RC）"
+    echo "$OUT" >&2
+  fi
+
+  # 11) profile 与 repo 同版本 → exit 0（清单版本同步改写，避免 packages 检查干扰）
+  dir="$(doctor_project repo-match)"
+  make_repo_root "$dir" "2.0.0"
+  node -e '
+    const fs = require("node:fs")
+    const file = process.argv[1]
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"))
+    manifest.planrunVersion = "2.0.0"
+    fs.writeFileSync(file, JSON.stringify(manifest, null, 2))
+  ' "$dir/.growing/.planrun-manifest.json"
+  make_fake_profile "$TMP/fake-profile-repo-match" "2.0.0"
+  OUT="$(DSH_PROFILE_DIR="$TMP/fake-profile-repo-match" PLANRUN_HOME="$dir" \
+    node "$ROOT/scripts/planrun-doctor.mjs" --project "$dir" 2>&1)"
+  RC=$?
+  if [[ "$RC" -eq 0 && "$OUT" == *"与 profile 已装一致"* ]]; then
+    pass "doctor repo-match: exit 0 · repo 与 profile 同版本"
+  else
+    fail "doctor repo-match: 期望 exit 0（实得 exit $RC）"
+    echo "$OUT" >&2
+  fi
+
+  # 12) profile 比 repo 新 → checkout 落后，同属漂移（exit 1 + 「checkout 落后」）
+  dir="$(doctor_project repo-ahead)"
+  make_repo_root "$dir" "2.0.0"
+  make_fake_profile "$TMP/fake-profile-repo-ahead" "3.0.0"
+  OUT="$(DSH_PROFILE_DIR="$TMP/fake-profile-repo-ahead" PLANRUN_HOME="$dir" \
+    node "$ROOT/scripts/planrun-doctor.mjs" --project "$dir" 2>&1)"
+  RC=$?
+  if [[ "$RC" -eq 1 && "$OUT" == *"checkout 落后"* ]]; then
+    pass "doctor repo-ahead: exit 1 · 命中「checkout 落后」"
+  else
+    fail "doctor repo-ahead: 期望 exit 1 + 「checkout 落后」（实得 exit $RC）"
+    echo "$OUT" >&2
+  fi
 }
 
 case_table_shape() {

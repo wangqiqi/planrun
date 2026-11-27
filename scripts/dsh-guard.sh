@@ -424,7 +424,7 @@ case "$cmd" in
   verify        全量 VERIFY（打版前 / P0 闭合）
   plan-check    plan handoff 结构检查
   next-task     按执行顺序解析下一 ⬜ ID
-  doctor        版本漂移体检（guard 脚本 · 模板 schema · 包版本 · 清单）
+  doctor        版本漂移体检（guard 脚本 · 模板 schema · 包版本 · 清单 · repo vs profile）
   active        当前 ACTIVE 任务 ID
   pending       待办 ⬜ 数量
 

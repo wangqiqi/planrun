@@ -14,10 +14,18 @@
  *                       recorded at install time
  *   5. leftover         no pre-unification growth remnant beside `.growing/`
  *                       (bare `.dsh/` shell · surviving `.dsh/growth` · `.cursorGrowth`)
+ *   6. repo-drift       when the project root *is* the planrun source repo (dogfood),
+ *                       the planrun installed in the DSH profile must not lag behind
+ *                       the repo's own version — the omd npm-vs-repo incident
+ *                       (profile 0.4.9 vs repo 0.5.1) generalized
  *
  * Check 4 is the one that would have caught the incident this sprint came from:
  * the DSH profile ran planrun 1.9.0 while the checkout's guard scripts were 1.8.1
- * and nothing said a word.
+ * and nothing said a word. Check 6 closes the last half of that incident:
+ * check 4 compares *installed* packages against the recorded/reference version,
+ * but when the manifest is missing (or the profile was simply never reinstalled
+ * after a bump) the repo checkout itself is the strongest reference — and a
+ * profile running an older planrun than the repo is real drift.
  *
  * Exit codes: 0 no drift · 1 drift found (with FIX lines) · 2 cannot determine
  * (not a PlanRun project). A check that has no reference to compare against is
@@ -150,6 +158,60 @@ export function discoverPackages(projectRoot, { noProfile, env = process.env } =
   scan(join(projectRoot, 'node_modules'), 'project')
   if (!noProfile && env.DSH_PROFILE_DIR) {
     scan(join(env.DSH_PROFILE_DIR, 'node_modules'), 'profile')
+  }
+  return found
+}
+
+/**
+ * Compare `x.y.z` versions numerically; null when either side is not parseable.
+ * Prerelease suffixes are ignored on purpose — PlanRun tags are strict semver,
+ * and a `-beta` should still compare by its numeric core.
+ */
+export function compareSemver(a, b) {
+  const parse = (value) => {
+    const parts = String(value).split('.').map((part) => Number.parseInt(part, 10))
+    if (parts.length === 0 || parts.some((n) => Number.isNaN(n))) return null
+    while (parts.length < 3) parts.push(0)
+    return parts
+  }
+  const pa = parse(a)
+  const pb = parse(b)
+  if (!pa || !pb) return null
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1
+  }
+  return 0
+}
+
+/** The project root *is* the planrun source repo (dogfood / dev checkout). */
+export function isPlanrunSourceRoot(projectRoot) {
+  const pkgPath = join(resolve(projectRoot), 'package.json')
+  if (!existsSync(pkgPath)) return false
+  let name = null
+  try {
+    name = JSON.parse(readFileSync(pkgPath, 'utf8')).name
+  } catch {
+    return false
+  }
+  if (name !== 'planrun') return false
+  return existsSync(join(resolve(projectRoot), 'templates', 'growth', 'scripts', 'dsh-guard.sh'))
+}
+
+/** Versions of planrun packages installed in the DSH profile (profile scan only). */
+export function profileInstalledVersions(profileDir) {
+  const found = []
+  const nodeModules = join(resolve(profileDir), 'node_modules')
+  const single = join(nodeModules, 'planrun')
+  if (existsSync(join(single, 'package.json'))) {
+    const version = packageVersion(single)
+    if (version) found.push(version)
+  }
+  const scope = join(nodeModules, '@planrun')
+  if (existsSync(scope)) {
+    for (const entry of readdirSync(scope)) {
+      const version = packageVersion(join(scope, entry))
+      if (version) found.push(version)
+    }
   }
   return found
 }
@@ -372,6 +434,63 @@ export function checkPackages(packages, { referenceVersion, manifest }) {
   return ok('packages', 'planrun 包版本', `${packages.map((p) => `${p.name}@${p.version}`).join(' · ')} · 与${against}一致`)
 }
 
+/**
+ * Only active when the project root is the planrun source repo itself. That is
+ * the one case where the repo's package.json is a stronger reference than the
+ * recorded version: a profile that still runs an older planrun than the checkout
+ * is exactly the omd drift incident, and checkPackages cannot see it when the
+ * installed version happens to equal the recorded one.
+ */
+export function checkRepoDrift(projectRoot, { noProfile, env = process.env } = {}) {
+  const root = resolve(projectRoot)
+  if (!isPlanrunSourceRoot(root)) {
+    return skip('repo-drift', 'repo vs profile', '项目根不是 planrun 源仓库（该检查只在源仓库/狗食项目生效）')
+  }
+  const repoVersion = packageVersion(root)
+  if (!repoVersion) {
+    return skip('repo-drift', 'repo vs profile', '源仓库 package.json 没有 version 字段，无法比较')
+  }
+  if (noProfile) {
+    return skip('repo-drift', 'repo vs profile', '指定了 --no-profile，没有可比的已安装版本')
+  }
+  const profileDir = env.DSH_PROFILE_DIR
+  if (!profileDir) {
+    return skip('repo-drift', 'repo vs profile', 'DSH_PROFILE_DIR 未设置 — 没有可比的 profile 已装版本')
+  }
+  const installed = profileInstalledVersions(profileDir)
+  if (installed.length === 0) {
+    return skip('repo-drift', 'repo vs profile', 'profile 里没有已安装的 planrun 包（github/npm 通道尚未安装）')
+  }
+  const profileName = basename(profileDir)
+  let stale = null
+  let ahead = null
+  for (const version of [...new Set(installed)]) {
+    const cmp = compareSemver(version, repoVersion)
+    if (cmp === null) {
+      return skip('repo-drift', 'repo vs profile', `版本 ${version} 无法与 repo ${repoVersion} 比较（非 x.y.z 格式）`)
+    }
+    if (cmp < 0 && !stale) stale = version
+    if (cmp > 0 && !ahead) ahead = version
+  }
+  if (stale) {
+    return drift(
+      'repo-drift',
+      'repo vs profile',
+      `profile（${profileName}）已装 planrun@${stale} 落后于 repo 的 ${repoVersion}`,
+      `dsh plugin --profile ${profileName} add "github:wangqiqi/planrun#v${repoVersion}"  # 或打新 tag 后重装整个 bundle`,
+    )
+  }
+  if (ahead) {
+    return drift(
+      'repo-drift',
+      'repo vs profile',
+      `profile（${profileName}）已装 planrun@${ahead} 比 repo 的 ${repoVersion} 更新 —— checkout 落后`,
+      `git fetch --tags && git checkout v${ahead}  # 把 checkout 拉到与 profile 一致的 tag`,
+    )
+  }
+  return ok('repo-drift', 'repo vs profile', `repo ${repoVersion} 与 profile 已装一致（${[...new Set(installed)].join(' · ')}）`)
+}
+
 /* --------------------------------------------------------------------- run */
 
 export function runDoctor(options = {}) {
@@ -412,6 +531,7 @@ export function runDoctor(options = {}) {
     checkPlanTemplate(projectRoot, { manifest, planFile }),
     checkLeftover(projectRoot),
     checkPackages(packages, { referenceVersion, manifest }),
+    checkRepoDrift(projectRoot, { noProfile: options.noProfile, env }),
   ]
 
   const hasDrift = checks.some((check) => check.status === 'drift')
