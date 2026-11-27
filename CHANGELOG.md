@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-11-27
+
 ### Added
 
 - **`doctor` leftover check** — reports pre-unification growth remnants next to `.growing/`

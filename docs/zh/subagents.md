@@ -7,7 +7,7 @@
 四个 preset **随 bundle 一起安装**（`packages/bundle-planrun/presets.patch.yml` 里的官方 `@deepseek-ai/dsh-agent-preset` 声明）：
 
 ```sh
-dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # 当前版本：#v1.9.3
+dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # 当前版本：#v1.10.0
 
 # npm（尚未发布）：
 dsh plugin --profile web add @planrun/bundle
