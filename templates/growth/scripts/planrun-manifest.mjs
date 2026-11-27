@@ -3,13 +3,14 @@
  * planrun-manifest.mjs — record what `install-planrun.sh` seeded into a project,
  * so version drift is *provable* instead of a feeling.
  *
- * Why this exists: the install seeds `.dsh/growth/`, the guard scripts and the
+ * Why this exists: the install seeds `.growing/`, the guard scripts and the
  * npm scripts, while the DSH profile carries its own `planrun` package. Nothing
  * recorded which version seeded which project — a project could keep running
  * 1.8.1 guard scripts under a 1.9.0 session and nobody got told (that is exactly
  * how SPRINT-01 was born).
  *
- * Written to `<project>/.dsh/growth/.planrun-manifest.json`:
+ * Written to `<project>/.growing/.planrun-manifest.json` (legacy
+ * `.dsh/growth/` and `.cursorGrowth/` locations are read-only fallbacks):
  * {
  *   "schema": 1,
  *   "planrunVersion": "1.9.0",
@@ -146,7 +147,7 @@ const USAGE = `用法:
 
 说明:
   write  记录 planrun 版本 · guard 脚本 sha256 · 模板 schema · 安装时间
-         → <project-root>/.dsh/growth/.planrun-manifest.json
+         → <project-root>/.growing/.planrun-manifest.json
   read   打印清单 JSON（缺失或损坏时退出码 1）
 `
 

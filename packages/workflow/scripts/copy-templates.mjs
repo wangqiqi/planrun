@@ -5,7 +5,7 @@
  * `resolvePlanrunHome` used to walk up three levels from `lib/`, which only
  * finds `templates/growth` for the `github:` channel (there the repo root is the
  * package). An npm install put the templates nowhere, so `ensureGrowth` never
- * seeded `.dsh/growth/plan.md` even though `verify-npm-install.sh` asserts it.
+ * seeded `.growing/plan.md` even though `verify-npm-install.sh` asserts it.
  *
  * Runs as the last step of `build`; when the package is installed (no repo next
  * to it) there is nothing to copy and it exits 0.

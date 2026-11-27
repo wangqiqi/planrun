@@ -3,7 +3,8 @@
  * planrun-doctor.mjs — one command that proves whether the four moving parts of
  * an install still agree with each other:
  *
- *   1. manifest         `.dsh/growth/.planrun-manifest.json` exists and is readable
+ *   1. manifest         `.growing/.planrun-manifest.json` exists and is readable
+ *                        (legacy `.dsh/growth/` / `.cursorGrowth/` locations are read-only fallbacks)
  *   2. guard-files      installed `scripts/*` match the manifest hashes *and* the
  *                       PlanRun reference copy (templates SSOT)
  *   3. plan-template    recorded template schema vs this build, plan.md present,
@@ -389,7 +390,7 @@ export function renderText(report) {
 const USAGE = `用法: node planrun-doctor.mjs [选项]
 
 选项:
-  --project <dir>            项目根（默认从 cwd 向上找 .dsh/growth/）
+  --project <dir>            项目根（默认从 cwd 向上找 .growing/）
   --source <dir>             PlanRun 仓库/包根，用作参考副本与版本
   --expect-guard <dir>       直接指定参考 guard 目录（优先于 --source）
   --reference-version x.y.z  直接指定参考版本
