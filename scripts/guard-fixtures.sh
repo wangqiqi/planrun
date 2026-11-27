@@ -850,10 +850,16 @@ EOF
     fail "lessons 注入: --limit 2 行数不对（$(printf '%s\n' "$out" | grep -c .)）"
   fi
   out="$(node "$module" inject "$rankdir" --max-chars 30 2>/dev/null)"
-  if [[ ${#out} -le 30 ]]; then
-    pass "lessons 注入: --max-chars 30 → 输出 ${#out} 字符（不超）"
+  # Measure by JS string length — same semantics as the product-side clamp
+  # (`out.join('\n').length` in planrun-lessons.mjs). bash's ${#out} is
+  # locale-dependent: under the C locale (Windows Git Bash default) it counts
+  # bytes, so the 13-char header (34 UTF-8 bytes) would fail this assertion.
+  local out_chars
+  out_chars="$(printf '%s' "$out" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>process.stdout.write(s.length))')"
+  if [[ "${out_chars:-0}" -le 30 ]]; then
+    pass "lessons 注入: --max-chars 30 → 输出 ${out_chars} 字符（不超）"
   else
-    fail "lessons 注入: --max-chars 30 仍输出 ${#out} 字符"
+    fail "lessons 注入: --max-chars 30 仍输出 ${out_chars} 字符"
   fi
 
   # 7) ledger 不存在 → inject 无输出且 exit 0（parity：不改变干净项目的输出）
