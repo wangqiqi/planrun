@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Removed
+
+- **Super Cursor mother pack (`.cursor/`) dropped from this repo** — PlanRun is DSH-native: the
+  bundle ships from `packages/*` (skill-provider · workflow · bundle-planrun) and nothing in the
+  DSH install path reads `.cursor/`. The pack (rules · skills · agents · templates · IDE
+  adaptors) now lives in its own repo; README/docs/bundled skills that pointed at `.cursor/...`
+  paths inside this checkout are reworded to the separate mother repo. `.cursorignore` and the
+  legacy untracked `.cursorGrowth/` working-copy stub are removed with it; guard/install scripts
+  keep their `.cursorGrowth` read fallbacks for older user projects.
+
 ## [1.9.3] - 2026-11-11
 
 ### Fixed

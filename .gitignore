@@ -34,10 +34,8 @@ packages/**/src/**/*.d.ts
 packages/**/src/**/*.d.ts.map
 
 # Runtime / project-local (do not commit)
-.cursorGrowth/
 .dsh/growth/
 /plan.md
-.cursor/rules/local/
 
 # Secrets & local env
 .env
@@ -55,6 +53,3 @@ tmp/
 .vscode/
 .idea/
 .growing/
-.cursor/rules/local
-.cursor/hooks/state/*
-!.cursor/hooks/state/README.md

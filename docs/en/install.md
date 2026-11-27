@@ -13,7 +13,7 @@ Anyone can use PlanRun: **MIT license**, no author account required. The **GitHu
 | **PlanRun contributor** — hacking this repo | **Path B** — clone + `file:` bundle |
 | **Super Cursor user** — Cursor-only, no DSH | **Path C** — install Super Cursor `.cursor/` into your project (separate repo / `install-super-cursor.sh`) |
 
-PlanRun's bundled **skills** target **DSH**. The `.cursor/` tree in this repo is the **Super Cursor mother pack**; it is not published as `@planrun/bundle`.
+PlanRun's bundled **skills** target **DSH**. The **Super Cursor** mother pack (`.cursor/`) lives in its own repo — it is not part of this checkout and is not published as `@planrun/bundle`.
 
 ## Prerequisites
 

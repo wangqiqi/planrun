@@ -11,9 +11,9 @@ English → [en/install.md](../en/install.md) · 逐步命令 → [quickstart.md
 | **DSH 用户** — 在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 跑 Agent | **路径 A′** — `dsh plugin add "github:wangqiqi/planrun#<tag>"`（推荐：当前唯一可用通道） |
 | **DSH 用户** — 等 `@planrun/*` 上了 npm 之后 | **路径 A** — `@planrun/bundle`（尚未发布） |
 | **PlanRun 贡献者** — 改本仓 | **路径 B** — clone + `file:` bundle |
-| **Super Cursor 用户** — 只用 Cursor、不用 DSH | **路径 C** — 装 Super Cursor `.cursor/` |
+| **Super Cursor 用户** — 只用 Cursor、不用 DSH | **路径 C** — 装 Super Cursor 母版包（独立仓库） |
 
-PlanRun 自带的 **skills** 面向 **DSH**。本仓 `.cursor/` 是 **Super Cursor 母版**，不以 `@planrun/bundle` 发布。
+PlanRun 自带的 **skills** 面向 **DSH**。Super Cursor 母版（`.cursor/`）在独立仓库，不在本 checkout，也不以 `@planrun/bundle` 发布。
 
 ## 前置条件
 

@@ -10,8 +10,6 @@
  * Skipped on purpose:
  *   * `docs/_redirects/` — the stub links are redirect targets, not files
  *     beside the stub.
- *   * `.cursor/` — the Super Cursor mother pack; its placeholders and
- *     user-local rule paths are outside this repo's contract.
  *   * targets containing `<` or `...` — prose placeholders such as
  *     `<assets_dir>/<file>.png`.
  */
@@ -22,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SKIP_DIRS = new Set([
   'node_modules', '.git', 'lib', 'dist', 'dist-local', '.pnpm-store',
-  '.vitepress', '_redirects', '.cursor',
+  '.vitepress', '_redirects',
 ])
 
 function* markdownFiles(dir) {

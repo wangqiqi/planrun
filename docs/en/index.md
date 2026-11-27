@@ -51,6 +51,6 @@ features:
 | Scenario | Recommendation |
 |----------|----------------|
 | ✅ DeepSeek Harness user wanting plan → run → verify discipline | Install the bundle — `@planrun/bundle`, or `github:wangqiqi/planrun#<tag>` while npm is unpublished |
-| ✅ Need bundled skills + personas without copying `.cursor/` | Cordis plugin + growth templates |
-| ⚠️ Cursor only, no DSH | Super Cursor mother `.cursor/` install |
+| ✅ Need bundled skills + personas without hand-copying a rules/skills pack | Cordis plugin + growth templates |
+| ⚠️ Cursor only, no DSH | Super Cursor pack (separate repo) install |
 | ❌ Standalone desktop app or zero Node | Out of scope — host is DSH + Node |

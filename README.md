@@ -37,8 +37,8 @@ The daily rule: **approve one sprint-plan · run it in one go · stop only for d
 | Fit | Reason |
 |-----|--------|
 | ✅ You use **DeepSeek Harness** and want plan → run → verify → release discipline | PlanRun mounts as `@planrun/bundle` |
-| ✅ You want **28 bundled skills** + **12 personas** without hand-copying `.cursor/` | Cordis plugin + growth templates |
-| ⚠️ **Cursor only**, no DSH | Use the **Super Cursor** `.cursor/` install in your repo — see [install.md](docs/en/install.md) Path C |
+| ✅ You want **28 bundled skills** + **12 personas** without hand-copying a rules/skills pack | Cordis plugin + growth templates |
+| ⚠️ **Cursor only**, no DSH | Use the **Super Cursor** pack (separate repo) in your repo — see [install.md](docs/en/install.md) Path C |
 | ❌ You need a standalone desktop app or zero Node | Out of scope — the host is DSH + a Node toolchain |
 
 **License**: MIT — anyone may install, modify, and redistribute. **No** maintainer account or machine-specific paths required.
@@ -53,14 +53,14 @@ The daily rule: **approve one sprint-plan · run it in one go · stop only for d
 
 Full table and three install paths → **[docs/en/install.md](docs/en/install.md)**.
 
-### PlanRun (DSH) vs Super Cursor (`.cursor/`)
+### PlanRun (DSH) vs Super Cursor
 
-| | **PlanRun** (`@planrun/bundle`) | **Super Cursor** (mother `.cursor/`) |
-|--|--------------------------------|--------------------------------------|
+| | **PlanRun** (`@planrun/bundle`) | **Super Cursor** (mother pack · separate repo) |
+|--|--------------------------------|------------------------------------------------|
 | **Host** | DeepSeek Harness profile | Cursor IDE project |
 | **Plan file** | `.growing/plan.md` | `.growing/plan.md` |
 | **Install** | `dsh plugin add "github:wangqiqi/planrun#<tag>"` (npm: not published yet) | `install-super-cursor.sh` → target `.cursor/` |
-| **This repo** | `packages/*` — npm publish pending (GitHub tag works today) | `.cursor/` skills/rules (dev mother pack) |
+| **This repo** | `packages/*` — npm publish pending (GitHub tag works today) | — (the pack no longer lives in this repo) |
 
 ---
 

@@ -1,1 +1,0 @@
-harness/core/README.md

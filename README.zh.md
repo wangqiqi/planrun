@@ -37,8 +37,8 @@ PlanRun 填这个缝：
 | 情况 | 说明 |
 |------|------|
 | ✅ 已用 **DeepSeek Harness**，想要 plan → run → verify → release 纪律 | `@planrun/bundle` 挂载即可 |
-| ✅ 想要 **28 个 skill** + **12 人格**，不想手抄 `.cursor/` | Cordis 插件 + growth 模板 |
-| ⚠️ **只用 Cursor**、没有 DSH | 用 **Super Cursor** 装目标项目 `.cursor/` — 见 [install.md](docs/zh/install.md) 路径 C |
+| ✅ 想要 **28 个 skill** + **12 人格**，不想手抄 rules/skills 包 | Cordis 插件 + growth 模板 |
+| ⚠️ **只用 Cursor**、没有 DSH | 用 **Super Cursor** 母版包（独立仓库）装目标项目 — 见 [install.md](docs/zh/install.md) 路径 C |
 | ❌ 要独立桌面应用或完全不要 Node | 不在范围内 — 宿主是 DSH + Node 工具链 |
 
 **许可**：MIT — 任何人可安装、修改、再分发。**不需要**作者账号或某台开发机路径。
@@ -53,14 +53,14 @@ PlanRun 填这个缝：
 
 完整表与三条安装路径 → **[docs/zh/install.md](docs/zh/install.md)**。
 
-### PlanRun（DSH）vs Super Cursor（`.cursor/`）
+### PlanRun（DSH）vs Super Cursor
 
-| | **PlanRun**（`@planrun/bundle`） | **Super Cursor**（母版 `.cursor/`） |
-|--|--------------------------------|-------------------------------------|
+| | **PlanRun**（`@planrun/bundle`） | **Super Cursor**（母版包 · 独立仓库） |
+|--|--------------------------------|---------------------------------------|
 | **宿主** | DeepSeek Harness profile | Cursor IDE 项目 |
 | **plan 文件** | `.growing/plan.md` | `.growing/plan.md` |
 | **安装** | `dsh plugin add "github:wangqiqi/planrun#<tag>"`（npm：尚未发布） | `install-super-cursor.sh` → 目标 `.cursor/` |
-| **本仓** | `packages/*` — npm 待发布（当前走 GitHub tag） | `.cursor/` skills/rules（母版开发） |
+| **本仓** | `packages/*` — npm 待发布（当前走 GitHub tag） | —（母版包已移出本仓） |
 
 ---
 

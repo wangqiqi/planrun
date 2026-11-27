@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Super Cursor · 项目根一键入口（薄模板 · install/growth-init 可 idempotent 复制）
-# 契约：SPIKE-009 archive meta/*_SPIKE_onekey_bootstrap_scope.md
+# PlanRun · 项目根一键入口（薄模板 · 可 idempotent 复制）
 # 用法:
 #   ./onekey_start.sh              交互菜单
 #   ./onekey_start.sh test         → scripts/test.sh（存在时）

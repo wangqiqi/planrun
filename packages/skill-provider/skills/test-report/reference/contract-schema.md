@@ -65,4 +65,4 @@ delivery:
 | walkthrough_command | `run.suites[]` |
 | regen 门禁 | verify 绿后再 full regen |
 
-完整示例 → `.cursor/templates/test-report-contract.example.yaml`。
+完整示例 → Super Cursor 母版 `templates/test-report-contract.example.yaml`（独立仓库，不在本 checkout）。

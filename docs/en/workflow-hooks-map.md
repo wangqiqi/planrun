@@ -39,4 +39,4 @@ resumes on its own. Covered by `packages/workflow/tests/workflow.test.mjs`.
 ## Related
 
 - `docs/en/workflow-guard.md` — guard commands
-- `.cursor/skills/plan/reference/autonomy-chain.md` — AUTONOMOUS followup matrix (Super Cursor mother)
+- `autonomy-chain.md` — AUTONOMOUS followup matrix (Super Cursor mother pack · separate repo)

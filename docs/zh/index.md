@@ -51,6 +51,6 @@ features:
 | 场景 | 建议 |
 |------|------|
 | ✅ 使用 DeepSeek Harness，想要 plan → run → verify 纪律 | 安装 bundle —— `@planrun/bundle`，或 npm 未发布期间用 `github:wangqiqi/planrun#<tag>` |
-| ✅ 需要 bundled skills + personas，不想手抄 `.cursor/` | Cordis plugin + growth 模板 |
-| ⚠️ 只用 Cursor、不用 DSH | 用 Super Cursor 母版 `.cursor/` 安装 |
+| ✅ 需要 bundled skills + personas，不想手抄 rules/skills 包 | Cordis plugin + growth 模板 |
+| ⚠️ 只用 Cursor、不用 DSH | 用 Super Cursor 母版包（独立仓库）安装 |
 | ❌ 需要独立桌面应用或零 Node | 超出范围 — 宿主为 DSH + Node |

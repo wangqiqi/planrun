@@ -81,4 +81,4 @@ verify:      # L1/L2 验收
 
 ## 示例
 
-见 `.cursor/templates/manual-contract.example.yaml`。
+见 Super Cursor 母版 `templates/manual-contract.example.yaml`（独立仓库，不在本 checkout）。

@@ -2,7 +2,8 @@
 name: scaffold
 description: >-
   Scaffold new or empty projects: detect stack, dry-run templates, apply with user
-  confirmation. Mother-repo CLI only. Say 初始化 / 创建项目 / scaffold.
+  confirmation. Stack templates + CLI live in the Super Cursor mother repo (separate
+  checkout). Say 初始化 / 创建项目 / scaffold.
 disable-model-invocation: true
 user-invocable: true
 ---
@@ -11,12 +12,12 @@ user-invocable: true
 
 Catalog: [catalog.md](catalog.md)
 
-**Mother repo only (contributor / planrun checkout)**:
+**Mother checkout only (Super Cursor · separate repo)**:
 
-- Templates: `$PLANRUN_HOME/.cursor/templates/scaffold/` (or planrun root `.cursor/templates/scaffold/`)
-- CLI: `$PLANRUN_HOME/.cursor/bin/scaffold.sh`
+- Templates: `$SUPER_CURSOR_HOME/.cursor/templates/scaffold/`
+- CLI: `$SUPER_CURSOR_HOME/.cursor/bin/scaffold.sh`
 
-**Not shipped** in `@planrun/skill-provider` npm package. Pure DSH target projects without a checkout → see [catalog.md §Pure DSH projects](catalog.md#pure-dsh-projects-no-cursor).
+**Not shipped** in `@planrun/skill-provider` npm package, and no longer part of the planrun checkout. Pure DSH target projects without a mother checkout → see [catalog.md §Pure DSH projects](catalog.md#pure-dsh-projects-no-cursor).
 
 **Gate**: scaffolding is **user-authorized** repo initialization. Empty repo (`detect` → `state=empty`) may run without a plan mirror. **Existing code** requires `audit` + `ask_user_question`, default `--dry-run`, no silent overwrite.
 
@@ -28,12 +29,12 @@ Catalog: [catalog.md](catalog.md)
 
 ## Flow (empty project)
 
-1. **Detect** (from planrun checkout):
+1. **Detect** (from the Super Cursor mother checkout):
 
 ```bash
-export PLANRUN_HOME=/path/to/planrun
-"$PLANRUN_HOME/.cursor/bin/scaffold.sh" detect
-"$PLANRUN_HOME/.cursor/bin/scaffold.sh" list
+export SUPER_CURSOR_HOME=/path/to/super-cursor
+"$SUPER_CURSOR_HOME/.cursor/bin/scaffold.sh" detect
+"$SUPER_CURSOR_HOME/.cursor/bin/scaffold.sh" list
 ```
 
 2. **`ask_user_question`** (stack, package manager, optional bundles — ≤4 options per round; if tool unavailable → numbered prose options per **`master`**)
@@ -47,8 +48,8 @@ export PLANRUN_HOME=/path/to/planrun
 3. **Preview** — before apply:
 
 ```bash
-"$PLANRUN_HOME/.cursor/bin/scaffold.sh" info <id>
-"$PLANRUN_HOME/.cursor/bin/scaffold.sh" apply <id> --dry-run
+"$SUPER_CURSOR_HOME/.cursor/bin/scaffold.sh" info <id>
+"$SUPER_CURSOR_HOME/.cursor/bin/scaffold.sh" apply <id> --dry-run
 ```
 
 List CREATE / SKIP files; explain `post_apply` and verify.
@@ -56,7 +57,7 @@ List CREATE / SKIP files; explain `post_apply` and verify.
 4. **Apply** — only after explicit user「确认 / apply」:
 
 ```bash
-"$PLANRUN_HOME/.cursor/bin/scaffold.sh" apply <id>
+"$SUPER_CURSOR_HOME/.cursor/bin/scaffold.sh" apply <id>
 ```
 
 5. **Closeout**
