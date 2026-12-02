@@ -42,7 +42,7 @@ export function resolvePlanrunHome(explicit) {
     }
     return undefined;
 }
-/** Idempotent `.growing/` bootstrap (Super Cursor growth-init for DSH). */
+/** Idempotent `.growing/` bootstrap. */
 export function ensureGrowth(projectRoot, planrunHome) {
     migrateLegacyGrowth(projectRoot);
     const growthDir = growthDirAt(projectRoot);

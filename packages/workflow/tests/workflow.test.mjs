@@ -250,7 +250,7 @@ test('createUserMessage mints a distinct id per message', () => {
 // each steer starts another turn — so the session looped forever: first
 // "sprint complete — verify, archive, reconcile plan", then, once `loopCount`
 // reached MAX_LOOPS, "MAX_LOOPS=… Review plan and continue manually" on every
-// turn with no way out. `.cursor/hooks/run-stop.sh` guards this with
+// turn with no way out. The bash run-stop chain guards this with
 // `plan_autonomous_chain_idle` (placed *before* the MAX_LOOPS branch); the TS
 // hook was missing it.
 

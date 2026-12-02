@@ -49,7 +49,7 @@ export interface EnsureGrowthResult {
   readonly created: boolean
 }
 
-/** Idempotent `.growing/` bootstrap (Super Cursor growth-init for DSH). */
+/** Idempotent `.growing/` bootstrap. */
 export function ensureGrowth(projectRoot: string, planrunHome?: string): EnsureGrowthResult {
   migrateLegacyGrowth(projectRoot)
   const growthDir = growthDirAt(projectRoot)

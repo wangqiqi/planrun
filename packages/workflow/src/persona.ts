@@ -102,8 +102,6 @@ export function resolveSessionDir(cwd: string): string {
   if (existsSync(join(cwd, GROWTH_REL))) return canonical
   const dsh = join(cwd, '.dsh/growth/session')
   if (existsSync(join(cwd, '.dsh/growth'))) return dsh
-  const legacy = join(cwd, '.cursorGrowth/session')
-  if (existsSync(legacy) || existsSync(join(cwd, '.cursorGrowth'))) return legacy
   return canonical
 }
 
@@ -114,7 +112,6 @@ export function resolveSessionPersonaPath(cwd: string): string {
   // not, so a session started in a subdirectory silently lost the active persona.
   const walked = walkUpForFile(cwd, `${GROWTH_REL}/session/persona.json`)
     ?? walkUpForFile(cwd, '.dsh/growth/session/persona.json')
-    ?? walkUpForFile(cwd, '.cursorGrowth/session/persona.json')
   return walked ?? direct
 }
 
@@ -124,7 +121,6 @@ export function resolveAliasesPath(cwd: string): string | undefined {
     walkUpForFile(cwd, `${GROWTH_REL}/session/aliases.json`),
     join(cwd, '.dsh/growth/session/aliases.json'),
     walkUpForFile(cwd, '.dsh/growth/session/aliases.json'),
-    walkUpForFile(cwd, '.cursorGrowth/session/aliases.json'),
   ].filter(Boolean) as string[]
   for (const path of candidates) {
     if (existsSync(path)) return path

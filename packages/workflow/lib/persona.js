@@ -59,9 +59,6 @@ export function resolveSessionDir(cwd) {
     const dsh = join(cwd, '.dsh/growth/session');
     if (existsSync(join(cwd, '.dsh/growth')))
         return dsh;
-    const legacy = join(cwd, '.cursorGrowth/session');
-    if (existsSync(legacy) || existsSync(join(cwd, '.cursorGrowth')))
-        return legacy;
     return canonical;
 }
 export function resolveSessionPersonaPath(cwd) {
@@ -71,8 +68,7 @@ export function resolveSessionPersonaPath(cwd) {
     // aliases.json has always walked up from the project root; persona.json did
     // not, so a session started in a subdirectory silently lost the active persona.
     const walked = walkUpForFile(cwd, `${GROWTH_REL}/session/persona.json`)
-        ?? walkUpForFile(cwd, '.dsh/growth/session/persona.json')
-        ?? walkUpForFile(cwd, '.cursorGrowth/session/persona.json');
+        ?? walkUpForFile(cwd, '.dsh/growth/session/persona.json');
     return walked ?? direct;
 }
 export function resolveAliasesPath(cwd) {
@@ -81,7 +77,6 @@ export function resolveAliasesPath(cwd) {
         walkUpForFile(cwd, `${GROWTH_REL}/session/aliases.json`),
         join(cwd, '.dsh/growth/session/aliases.json'),
         walkUpForFile(cwd, '.dsh/growth/session/aliases.json'),
-        walkUpForFile(cwd, '.cursorGrowth/session/aliases.json'),
     ].filter(Boolean);
     for (const path of candidates) {
         if (existsSync(path))

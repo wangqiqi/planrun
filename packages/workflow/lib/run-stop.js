@@ -10,8 +10,7 @@ export function buildRunStopSteer(input) {
     // MAX_LOOPS 分支继续 steer —— 而**每一条 steer 都会再触发一次 turn-stopping**，
     // 于是 loopCount 只增不减，会话永远停不下来。
     //
-    // 与 `.cursor/hooks/run-stop.sh` 的 `plan_autonomous_chain_idle` 同义，且同样
-    // **先于 MAX_LOOPS 判定**（那边注释：避免收尾后反复 followup）。
+    // 该守卫**先于 MAX_LOOPS 判定**，避免收尾后反复 followup。
     if (plan.sprintStatus === 'closed' && plan.pendingCount === 0)
         return undefined;
     if (input.loopCount >= plan.maxLoops) {

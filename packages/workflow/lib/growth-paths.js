@@ -1,11 +1,10 @@
 import { existsSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-/** Canonical project-local Growth root (aligned with Super Cursor `.cursor/config/workflow.json`). */
+/** Canonical project-local Growth root. */
 export const GROWTH_REL = '.growing';
 export const PLAN_REL_CANDIDATES = [
     `${GROWTH_REL}/plan.md`,
     '.dsh/growth/plan.md',
-    '.cursorGrowth/plan.md',
 ];
 export function growthDirAt(projectRoot) {
     return join(projectRoot, GROWTH_REL);
@@ -18,13 +17,8 @@ export function migrateLegacyGrowth(projectRoot) {
     if (existsSync(target))
         return false;
     const dshGrowth = join(projectRoot, '.dsh', 'growth');
-    const cursorGrowth = join(projectRoot, '.cursorGrowth');
     if (existsSync(dshGrowth)) {
         renameSync(dshGrowth, target);
-        return true;
-    }
-    if (existsSync(cursorGrowth)) {
-        renameSync(cursorGrowth, target);
         return true;
     }
     return false;
