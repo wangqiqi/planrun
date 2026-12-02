@@ -66,8 +66,8 @@ pnpm run verify:dogfood
 
 See [dogfood.md](dogfood.md). `pnpm run verify` does not require `DEEPSEEK_HARNESS_HOME`.
 
-## 6. Super Cursor mapping
+## 6. Naming and packages
 
-See [mapping-from-super-cursor.md](mapping-from-super-cursor.md) and [naming.md](naming.md).
+See [naming.md](naming.md).
 
 中文: [zh/quickstart](../zh/quickstart.md)

@@ -4,7 +4,7 @@
 
 > **Plan once · Run with gates · Ship with receipts.**
 
-Port the [Super Cursor](https://github.com/wangqiqi/cursor-ai) agent workflow SOP into [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — **28** workflow skills, **12** personas, one profile bundle, and project-local `.growing/` templates. Not a DSH fork, and not a Cursor plugin.
+An auditable agent workflow SOP for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — **28** workflow skills, **12** personas, one profile bundle, and project-local `.growing/` templates. Not a DSH fork, and not an IDE plugin.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](package.json)
 [![Docs](https://img.shields.io/badge/docs-znza.top%2Fplanrun-orange)](https://znza.top/planrun/en/)
@@ -16,14 +16,14 @@ Port the [Super Cursor](https://github.com/wangqiqi/cursor-ai) agent workflow SO
 
 ## Why PlanRun
 
-People who ran sprints in Cursor with `/plan` · `/run` · `/release` usually miss the same **auditable, verifiable** process constraints after moving to DSH.
+People who ran sprints with `/plan` · `/run` · `/release` usually miss the same **auditable, verifiable** process constraints when the workflow lives in a plain agent session.
 
 PlanRun fills that gap:
 
 | You get | It is not |
 |---|---|
 | 28 bundled **skills** + **12 personas** (Cordis plugin mount) | A fork of `deepseek-harness` |
-| **`@planrun/bundle`** — one bundle installs 28 skills + 12 personas into a DSH profile (GitHub tag today; npm not published yet) | Copy-pasted Cursor rules |
+| **`@planrun/bundle`** — one bundle installs 28 skills + 12 personas into a DSH profile (GitHub tag today; npm not published yet) | A bag of copy-pasted IDE rules |
 | **`.growing/`** — a project-local plan · learn · archive mirror | A replacement for DSH's built-in `/plan` plan mode |
 
 The daily rule: **approve one sprint-plan · run it in one go · stop only for decisions · tick ✅ only after verify**
@@ -38,7 +38,6 @@ The daily rule: **approve one sprint-plan · run it in one go · stop only for d
 |-----|--------|
 | ✅ You use **DeepSeek Harness** and want plan → run → verify → release discipline | PlanRun mounts as `@planrun/bundle` |
 | ✅ You want **28 bundled skills** + **12 personas** without hand-copying a rules/skills pack | Cordis plugin + growth templates |
-| ⚠️ **Cursor only**, no DSH | Use the **Super Cursor** pack (separate repo) in your repo — see [install.md](docs/en/install.md) Path C |
 | ❌ You need a standalone desktop app or zero Node | Out of scope — the host is DSH + a Node toolchain |
 
 **License**: MIT — anyone may install, modify, and redistribute. **No** maintainer account or machine-specific paths required.
@@ -52,15 +51,6 @@ The daily rule: **approve one sprint-plan · run it in one go · stop only for d
 | A POSIX shell (`bash`/`sh`) | `install-planrun.sh` · `dsh-guard.sh` · the `pnpm run` verify/guard wrappers, which locate it via `scripts/run-bash.mjs` (Git for Windows or WSL on Windows) |
 
 Full table and three install paths → **[docs/en/install.md](docs/en/install.md)**.
-
-### PlanRun (DSH) vs Super Cursor
-
-| | **PlanRun** (`@planrun/bundle`) | **Super Cursor** (mother pack · separate repo) |
-|--|--------------------------------|------------------------------------------------|
-| **Host** | DeepSeek Harness profile | Cursor IDE project |
-| **Plan file** | `.growing/plan.md` | `.growing/plan.md` |
-| **Install** | `dsh plugin add "github:wangqiqi/planrun#<tag>"` (npm: not published yet) | `install-super-cursor.sh` → target `.cursor/` |
-| **This repo** | `packages/*` — npm publish pending (GitHub tag works today) | — (the pack no longer lives in this repo) |
 
 ---
 
@@ -230,16 +220,16 @@ After a bundle change, **restart** the profile (`dsh web`); it does not hot-relo
 
 ---
 
-## Naming vs Super Cursor
+## Naming
 
-| Super Cursor | PlanRun | Notes |
-|---|---|---|
-| `plan` skill | **`sprint-plan`** | Avoids the clash with DSH `/plan` plan mode; skills share the `/` palette and a shared name resolves to the host command first |
-| `.growing/` | **`.growing/`** | Project-local, usually gitignored |
-| `AskQuestion` | **`ask_user_question`** | DSH interaction tool |
-| `rules/*.mdc` | **`docs/en/discipline.md`** | Standing discipline summary |
+| PlanRun | Notes |
+|---|---|
+| **`sprint-plan`** | Multi-task sprint planning; avoids the clash with DSH `/plan` plan mode — skills share the `/` palette and a shared name resolves to the host command first |
+| **`.growing/`** | Project-local plan · learn · archive mirror, usually gitignored |
+| **`ask_user_question`** | DSH interaction tool |
+| **`docs/en/discipline.md`** | Standing discipline summary |
 
-Full mapping → [docs/en/mapping-from-super-cursor.md](docs/en/mapping-from-super-cursor.md) · [docs/en/naming.md](docs/en/naming.md)
+Naming and package coordinates → [docs/en/naming.md](docs/en/naming.md)
 
 ---
 
@@ -259,7 +249,7 @@ pnpm run gate-check    # when a plan exists
 pnpm run typecheck
 ```
 
-`verify-planrun.sh` checks **28** skill directories, the **12** persona catalog, **4** subagent presets, bundled `agents/*.md`, long/delivery references, guard scripts and npm scripts, and ensures Super Cursor legacy tokens (`.growing` · `AskQuestion` · `runner.sh`) do not appear in bundled skills. It also fails on a bundled skill name that collides with an official DSH skill (`dsh-badge` · `office-*` · `cordis-*`) or command (`plan` · `compact` · `goal` · `feedback`), on a stale generated `cordis.patch.yml` (or a `dsh.bundle.patch` that regresses to an array — the catalog gate accepts a string only), and on retired DSH surfaces (`agent/session-start`, `kind: 'plugin'`, per-tool `persona`/`toolFilter`, `backgroundMode`/`enableRunInBackground`, the `list-agents` subpath, the `{{cwd}}` prompt variable). It also fails when a bundled skill still points at a retired surface (`install-planrun.sh --preset` · `.agent-presets`) or when any repo-relative markdown link is dead, so a docs move cannot leave a dangling path behind.
+`verify-planrun.sh` checks **28** skill directories, the **12** persona catalog, **4** subagent presets, bundled `agents/*.md`, long/delivery references, guard scripts and npm scripts, and ensures retired legacy tokens (`AskQuestion` · `runner.sh`) do not appear in bundled skills. It also fails on a bundled skill name that collides with an official DSH skill (`dsh-badge` · `office-*` · `cordis-*`) or command (`plan` · `compact` · `goal` · `feedback`), on a stale generated `cordis.patch.yml` (or a `dsh.bundle.patch` that regresses to an array — the catalog gate accepts a string only), and on retired DSH surfaces (`agent/session-start`, `kind: 'plugin'`, per-tool `persona`/`toolFilter`, `backgroundMode`/`enableRunInBackground`, the `list-agents` subpath, the `{{cwd}}` prompt variable). It also fails when a bundled skill still points at a retired surface (`install-planrun.sh --preset` · `.agent-presets`) or when any repo-relative markdown link is dead, so a docs move cannot leave a dangling path behind.
 
 `verify-plugin-e2e.sh` is the only check that proves the plugin *loads*: it packs the
 packages, installs them into a throwaway profile, asserts the bundle rows in
@@ -323,10 +313,9 @@ Changelog → [CHANGELOG.md](CHANGELOG.md)
 | **Site** | [znza.top/planrun/en](https://znza.top/planrun/en/) (`docs/en/` · `docs/zh/`) |
 | [quickstart.md](docs/en/quickstart.md) | Install and dogfood |
 | [dogfood.md](docs/en/dogfood.md) | Harness structural dogfood (`verify:dogfood`) |
-| [mapping-from-super-cursor.md](docs/en/mapping-from-super-cursor.md) | Super Cursor → PlanRun mapping |
 | [naming.md](docs/en/naming.md) | Naming and package coordinates |
 | [workflow-guard.md](docs/en/workflow-guard.md) | Sprint gate (dsh-guard) |
-| [workflow-hooks-map.md](docs/en/workflow-hooks-map.md) | Cursor hook → DSH touchpoint mapping |
+| [workflow-hooks-map.md](docs/en/workflow-hooks-map.md) | Workflow hook → DSH touchpoint mapping |
 | [publish.md](docs/en/publish.md) | npm publish procedure (not yet run) · GitHub install channel |
 | [subagents.md](docs/en/subagents.md) | ship · review · spike presets and delegation |
 

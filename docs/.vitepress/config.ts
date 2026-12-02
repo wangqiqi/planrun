@@ -55,7 +55,6 @@ function docSidebar(locale: 'en' | 'zh'): DefaultTheme.SidebarItem[] {
       {
         text: 'Reference',
         items: [
-          { text: 'Super Cursor mapping', link: `${p}/mapping-from-super-cursor` },
           { text: 'Naming & packages', link: `${p}/naming` },
         ],
       },
@@ -83,7 +82,6 @@ function docSidebar(locale: 'en' | 'zh'): DefaultTheme.SidebarItem[] {
     {
       text: '参考',
       items: [
-        { text: 'Super Cursor 映射', link: `${p}/mapping-from-super-cursor` },
         { text: '命名与包坐标', link: `${p}/naming` },
       ],
     },
@@ -122,13 +120,13 @@ export default defineConfig({
         nav: [
           { text: 'Install', link: '/en/install' },
           { text: 'Quickstart', link: '/en/quickstart' },
-          { text: 'Reference', link: '/en/mapping-from-super-cursor' },
+          { text: 'Reference', link: '/en/naming' },
           versionNav,
         ],
         sidebar: docSidebar('en'),
         footer: {
           message: 'MIT License',
-          copyright: 'PlanRun — adapted from Super Cursor for DeepSeek Harness',
+          copyright: 'PlanRun — auditable sprint workflow for DeepSeek Harness',
         },
         editLink: {
           pattern: 'https://github.com/wangqiqi/planrun/edit/main/docs/:path',
@@ -148,13 +146,13 @@ export default defineConfig({
         nav: [
           { text: '安装', link: '/zh/install' },
           { text: '快速开始', link: '/zh/quickstart' },
-          { text: '参考', link: '/zh/mapping-from-super-cursor' },
+          { text: '参考', link: '/zh/naming' },
           versionNav,
         ],
         sidebar: docSidebar('zh'),
         footer: {
           message: 'MIT License',
-          copyright: 'PlanRun — 源自 Super Cursor，适配 DeepSeek Harness',
+          copyright: 'PlanRun — 可审计的 Sprint 工作流，适配 DeepSeek Harness',
         },
         editLink: {
           pattern: 'https://github.com/wangqiqi/planrun/edit/main/docs/:path',

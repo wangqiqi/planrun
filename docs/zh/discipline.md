@@ -1,6 +1,6 @@
 # 纪律摘要（PlanRun）
 
-由 Super Cursor `core.mdc` · `workflow.mdc` · `constitution.mdc` 压缩的常驻规则。流程细节在 skills；本页只列 **必须 / 禁止**。
+压缩的常驻规则。流程细节在 skills；本页只列 **必须 / 禁止**。
 
 ## 工作流
 

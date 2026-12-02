@@ -1,6 +1,6 @@
 # Workflow guard (dsh-guard)
 
-DSH-native replacement for Super Cursor `runner.sh` gates — POSIX shell + pnpm scripts, no Cordis plugin required.
+DSH-native workflow gates — POSIX shell + pnpm scripts, no Cordis plugin required.
 
 Implementation: `scripts/dsh-guard.sh` sources `scripts/plan-parse.sh` for plan HTML meta and TASK table parsing; `doctor` delegates to the Node modules `scripts/planrun-doctor.mjs` + `scripts/planrun-manifest.mjs`; the retro ledger is `scripts/planrun-lessons.mjs`; the turn-end guard ships in `@planrun/workflow` (its fingerprint is byte-identical to the shell's).
 
@@ -39,7 +39,7 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 | `guard-files` | a tracked `scripts/*` file was edited after install, or differs from the reference copy |
 | `plan-template` | recorded template schema is older than this build, `plan.md` is missing, or core HTML meta is missing |
 | `packages` | installed `planrun` / `@planrun/*` versions disagree with each other, with the project record, or with the reference build |
-| `leftover` | a pre-unification remnant sits beside `.growing/` (bare `.dsh/` shell · surviving `.dsh/growth` · `.cursorGrowth`), or the project is still on a legacy tree |
+| `leftover` | a pre-unification remnant sits beside `.growing/` (bare `.dsh/` shell · surviving `.dsh/growth`), or the project is still on a legacy tree |
 | `repo-drift` | the project root *is* the planrun source repo (dogfood) and the planrun version installed in the DSH profile differs from the repo's `package.json` — lagging **or** ahead; closes the "profile runs 1.9.0 while the repo is 1.10.0" incident class |
 
 Exit codes: **0** no drift · **1** drift (each FAIL prints a `FIX:` line) · **2** cannot determine (not a PlanRun project). A check with nothing to compare against is `SKIP`, never a fabricated failure — including the npm channel still being unpublished.
@@ -51,7 +51,7 @@ Reference copy resolution order: `--expect-guard` → `--source` → `PLANRUN_HO
 Priority:
 
 1. `DSH_GROWTH_PLAN` — explicit path
-2. Walk up from **current working directory** for `.growing/plan.md` (canonical); `.dsh/growth/plan.md` and `.cursorGrowth/plan.md` remain **read-only fallbacks** for pre-unification projects
+2. Walk up from **current working directory** for `.growing/plan.md` (canonical); `.dsh/growth/plan.md` remains a **read-only fallback** for pre-unification projects
 3. Fallback: PlanRun repo root (when `scripts/` live in the planrun checkout)
 
 Boundary: new installs and **all writes** go to `.growing/` only. `install-planrun.sh` migrates a legacy tree (`.dsh/growth` → `.growing`) on its next run, and `doctor`'s `leftover` check reports any remnant that still needs cleaning.
@@ -81,7 +81,7 @@ Template: [templates/growth/plan.md](../../templates/growth/plan.md)
 
 ## TASK table
 
-Super Cursor–compatible columns:
+Columns:
 
 | ID | Task | Priority | Status | Acceptance | Target |
 
@@ -123,20 +123,9 @@ A green `TASK-*` acceptance is not the end of the task:
 | `DSH_GUARD_RETRO_GATE` | `true` | `true`: a green `TASK-*` also requires the four-bullet retro (auto-recorded to the ledger); SPIKE/DOC/REV exempt |
 | `DSH_GUARD_STAMP_ROOT` | the plan's project git root | git root used for the verify stamp (point fixtures at a temp repo) |
 
-## vs Super Cursor
-
-| Super Cursor | PlanRun guard |
-|--------------|-----------------|
-| `.cursor/bin/runner.sh` | `scripts/dsh-guard.sh` |
-| `.cursor/config/workflow.json` | env + plan HTML meta |
-| `.growing/plan.md` | `.growing/plan.md` (+ mother `.growing/`) |
-| `release-tag` | **`release`** skill (not in guard MVP) |
-
 `@planrun/workflow` now mounts the session hooks `agent/created` · `agent/pre-step` · `agent/turn-stopping` (the last one carries the turn-end guard above); **guard scripts remain the portable baseline** when the plugin is not mounted.
 
 ## Skills
 
 - **`sprint-plan`** — write plan + metadata before run
 - **`run`** — `pnpm run gate-check` before coding; `task-verify` before ✅ (a green also requires the four-bullet retro in place)
-
-See [mapping-from-super-cursor.md](mapping-from-super-cursor.md).

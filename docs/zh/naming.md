@@ -1,15 +1,15 @@
 # 命名与包坐标
 
-| Super Cursor | PlanRun | 说明 |
-|--------------|---------|------|
-| `plan` skill | **`sprint-plan`** | 避免与 DSH `/plan` plan mode 冲突 |
-| `/plan` slash | DSH **`/plan`** | 单任务方案设计 |
-| 多任务规划 | **`sprint-plan` skill** | 用户可用 `/sprint-plan`（若支持） |
-| `.growing/` | **`.growing/`** | 项目本地，通常 gitignore |
-| `AskQuestion` | **`ask_user_question`** | DSH 交互工具 |
-| `rules/*.mdc` | **`docs/zh/discipline.md`** + skills | v0.1 无 glob rule 引擎 |
-| `install-super-cursor.sh` | **`install-planrun.sh`** | |
-| `SUPER_CURSOR_HOME` | **`PLANRUN_HOME`** | 本仓路径 |
+| PlanRun | 说明 |
+|---------|------|
+| **`sprint-plan`** skill | 多任务 Sprint 规划；避免与 DSH `/plan` plan mode 冲突 |
+| DSH **`/plan`** | plan mode——单任务方案设计 |
+| **`sprint-plan`** skill | 用户可用 `/sprint-plan`（若支持） |
+| **`.growing/`** | 项目本地，通常 gitignore |
+| **`ask_user_question`** | DSH 交互工具 |
+| **`docs/zh/discipline.md`** + skills | 常驻纪律；v0.1 无 glob rule 引擎 |
+| **`install-planrun.sh`** | 安装器 |
+| **`PLANRUN_HOME`** | 本仓路径 |
 
 ## DSH `/plan` vs PlanRun `sprint-plan`
 

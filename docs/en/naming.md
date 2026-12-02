@@ -1,15 +1,15 @@
 # Naming conventions
 
-| Super Cursor | PlanRun | Notes |
-|---|---|---|
-| `plan` skill | **`sprint-plan`** | Avoid clash with DSH `/plan` plan mode |
-| `/plan` slash | DSH **`/plan`** | Plan mode — explore then `exit_plan_mode` |
-| Load sprint planning | **`sprint-plan` skill** | User slash `/sprint-plan` where supported |
-| `.growing/` | **`.growing/`** | Project-local, usually gitignored |
-| `AskQuestion` | **`ask_user_question`** | DSH interaction tool |
-| `rules/*.mdc` | **`docs/en/discipline.md`** + skills | No glob rule engine in v0.1 |
-| `install-super-cursor.sh` | **`install-planrun.sh`** | |
-| `SUPER_CURSOR_HOME` | **`PLANRUN_HOME`** | Path to this repo |
+| PlanRun | Notes |
+|---|---|
+| **`sprint-plan`** skill | Multi-task sprint planning; avoids clash with DSH `/plan` plan mode |
+| DSH **`/plan`** | Plan mode — explore then `exit_plan_mode` (single task) |
+| **`sprint-plan`** skill | User slash `/sprint-plan` where supported |
+| **`.growing/`** | Project-local, usually gitignored |
+| **`ask_user_question`** | DSH interaction tool |
+| **`docs/en/discipline.md`** + skills | Standing discipline; no glob rule engine in v0.1 |
+| **`install-planrun.sh`** | Installer |
+| **`PLANRUN_HOME`** | Path to this repo |
 
 ## DSH `/plan` vs PlanRun `sprint-plan`
 

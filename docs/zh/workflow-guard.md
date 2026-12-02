@@ -1,6 +1,6 @@
 # Workflow guard（dsh-guard）
 
-Super Cursor `runner.sh` 闸门的 DSH 替代 — POSIX shell + pnpm 脚本，**不依赖** Cordis plugin。
+DSH 原生工作流闸门 — POSIX shell + pnpm 脚本，**不依赖** Cordis plugin。
 
 实现：`scripts/dsh-guard.sh` + `scripts/plan-parse.sh`（解析 plan HTML 元数据与 TASK 表）；`doctor` 转发给 Node 模块 `scripts/planrun-doctor.mjs` + `scripts/planrun-manifest.mjs`；复盘账本为 `scripts/planrun-lessons.mjs`；回合收尾守卫在 `@planrun/workflow` 内（指纹与 shell 侧字节级一致）。
 
@@ -37,7 +37,7 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 | `guard-files` | 受管 `scripts/*` 安装后被改动，或与参考副本不一致 |
 | `plan-template` | 清单记录的模板 schema 落后于当前构建、`plan.md` 缺失、或缺核心 HTML meta |
 | `packages` | 已装的 `planrun` / `@planrun/*` 版本互相不一致、与项目记录不一致、或落后于参考构建 |
-| `leftover` | `.growing/` 旁有统一前的残留（`.dsh/` 空壳 · 遗留的 `.dsh/growth` · `.cursorGrowth`），或项目还停留在旧目录树 |
+| `leftover` | `.growing/` 旁有统一前的残留（`.dsh/` 空壳 · 遗留的 `.dsh/growth`），或项目还停留在旧目录树 |
 | `repo-drift` | 项目根就是 planrun 源仓库（狗食）时，DSH profile 里已装的 planrun 版本与仓库 `package.json` 不一致 —— 落后**或**超前；封掉「profile 跑 1.9.0 而仓库是 1.10.0」这类事故 |
 
 退出码：**0** 无漂移 · **1** 有漂移（每条 FAIL 都给 `FIX:`）· **2** 无法判定（不是 PlanRun 项目）。没有参照物可比的检查一律 `SKIP`，绝不凭空报错 —— 包括 npm 通道尚未发布时。
@@ -47,7 +47,7 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 ## plan 路径解析
 
 1. `DSH_GROWTH_PLAN` — 显式路径  
-2. 从 **当前 cwd** 向上找 `.growing/plan.md`（规范路径）；`.dsh/growth/plan.md` 与 `.cursorGrowth/plan.md` 仅为统一前旧项目的**只读回退**  
+2. 从 **当前 cwd** 向上找 `.growing/plan.md`（规范路径）；`.dsh/growth/plan.md` 仅为统一前旧项目的**只读回退**  
 3. 回退：PlanRun 本仓根（含 `scripts/` 时）
 
 边界：新安装与**一切写入**只走 `.growing/`。`install-planrun.sh` 下次运行会自动迁移旧树（`.dsh/growth` → `.growing`），`doctor` 的 `leftover` 检查会报告仍需清理的残留。
@@ -114,19 +114,9 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 | `DSH_GUARD_RETRO_GATE` | `true` | `true`：`TASK-*` 验收绿还须复盘四件套（自动落账 ledger），SPIKE/DOC/REV 豁免 |
 | `DSH_GUARD_STAMP_ROOT` | plan 所在项目的 git 根 | verify 印记用的 git 根（fixture 指向临时仓库） |
 
-## 对照 Super Cursor
-
-| Super Cursor | PlanRun guard |
-|--------------|----------------|
-| `.cursor/bin/runner.sh` | `scripts/dsh-guard.sh` |
-| `.cursor/config/workflow.json` | env + plan HTML meta |
-| `.growing/plan.md` | `.growing/plan.md` |
-
 `@planrun/workflow` 现已挂载会话 hook（`agent/created` · `agent/pre-step` · `agent/turn-stopping`，最后一个携带上面的回合收尾守卫）；**未挂载 plugin 时 guard 脚本仍是可移植基线**。
 
 ## 相关 skills
 
 - **`sprint-plan`** — 写 plan + 元数据  
 - **`run`** — 编码前 `gate-check`；✅ 前 `task-verify`（绿了也要复盘四件套齐全）
-
-见 [mapping-from-super-cursor.md](mapping-from-super-cursor.md)。

@@ -4,7 +4,7 @@ layout: home
 hero:
   name: PlanRun
   text: Plan once · Run with gates · Ship with receipts.
-  tagline: Super Cursor workflow SOP for DeepSeek Harness — 28 skills · 12 personas · one bundle
+  tagline: Auditable sprint workflow for DeepSeek Harness — 28 skills · 12 personas · one bundle
   image:
     src: /logo.svg
     alt: PlanRun
@@ -31,13 +31,13 @@ features:
     details: one bundle for skill-provider + workflow hooks — install from a pinned GitHub tag today, npm publish pending (same pattern as turtle-ui).
   - icon: 🌱
     title: ".growing/"
-    details: plan · learn · archive mirror Super Cursor's .growing/ — project-local, usually gitignored, auditable.
+    details: plan · learn · archive mirror in .growing/ — project-local, usually gitignored, auditable.
   - icon: 🚧
     title: Workflow guard
     details: gate-check · plan-check · task-verify · next-task · doctor — no coding before PLAN_APPROVED; no ✅ without verify.
   - icon: 🔄
-    title: Super Cursor mapping
-    details: sprint-plan ↔ plan · ask_user_question ↔ AskQuestion · full table in mapping docs.
+    title: Naming
+    details: sprint-plan owns multi-task sprints — DSH /plan plan mode stays single-task; full naming and package coordinates in the reference.
 ---
 
 ## Daily mantra
@@ -52,5 +52,4 @@ features:
 |----------|----------------|
 | ✅ DeepSeek Harness user wanting plan → run → verify discipline | Install the bundle — `@planrun/bundle`, or `github:wangqiqi/planrun#<tag>` while npm is unpublished |
 | ✅ Need bundled skills + personas without hand-copying a rules/skills pack | Cordis plugin + growth templates |
-| ⚠️ Cursor only, no DSH | Super Cursor pack (separate repo) install |
 | ❌ Standalone desktop app or zero Node | Out of scope — host is DSH + Node |

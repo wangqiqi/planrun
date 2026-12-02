@@ -11,9 +11,8 @@ Anyone can use PlanRun: **MIT license**, no author account required. The **GitHu
 | **DSH user** — running agents in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | **Path A′** — `dsh plugin add "github:wangqiqi/planrun#<tag>"` (recommended: the only channel that works today) |
 | **DSH user** — once the `@planrun/*` scope is on npm | **Path A** — `@planrun/bundle` (not published yet) |
 | **PlanRun contributor** — hacking this repo | **Path B** — clone + `file:` bundle |
-| **Super Cursor user** — Cursor-only, no DSH | **Path C** — install Super Cursor `.cursor/` into your project (separate repo / `install-super-cursor.sh`) |
 
-PlanRun's bundled **skills** target **DSH**. The **Super Cursor** mother pack (`.cursor/`) lives in its own repo — it is not part of this checkout and is not published as `@planrun/bundle`.
+PlanRun's bundled **skills** target **DSH**. PlanRun is a standalone product — it ships no IDE rules pack and references none.
 
 ## Prerequisites
 
@@ -25,7 +24,7 @@ PlanRun's bundled **skills** target **DSH**. The **Super Cursor** mother pack (`
 | **Git** | Target project for `.growing/` |
 | **A POSIX shell** (`bash`/`sh`) | `install-planrun.sh`, `dsh-guard.sh`, and the `pnpm run` verify/guard scripts — `scripts/run-bash.mjs` locates a working shell (on Windows: Git for Windows or WSL). No `bash` on `PATH` required. |
 
-**Not required**: a specific Linux user, this maintainer's machine paths, or Cursor IDE.
+**Not required**: a specific Linux user or this maintainer's machine paths.
 
 **Optional later**: `@planrun/workflow` hooks (included in the bundle), external tools (e.g. `mddocx` for **md2docx-export** skill). The four `planrun*` agent presets ship inside the bundle as `@deepseek-ai/dsh-agent-preset` declarations — no separate install step.
 
@@ -54,7 +53,7 @@ export PLANRUN_HOME="$PWD/planrun"
 
 Creates `.growing/` (plan · learn · archive). Add `.growing/` to `.gitignore` if needed.
 
-Pre-unification installs seeded `.dsh/growth/` (even earlier: `.cursorGrowth/`). Those trees are **read-only fallbacks**: the guard can still read a plan there, but new installs and all writes go to `.growing/`. Re-run `install-planrun.sh` to migrate a legacy tree automatically; `doctor`'s `leftover` check reports any remnant that still needs cleaning.
+Pre-unification installs seeded `.dsh/growth/`. Those trees are **read-only fallbacks**: the guard can still read a plan there, but new installs and all writes go to `.growing/`. Re-run `install-planrun.sh` to migrate a legacy tree automatically; `doctor`'s `leftover` check reports any remnant that still needs cleaning.
 
 5. **Verify** bundle mounted:
 
@@ -119,17 +118,6 @@ pnpm run verify:dogfood
 ```
 
 See [dogfood.md](dogfood.md).
-
-## Path C — Super Cursor (Cursor IDE only)
-
-| Piece | Location |
-|-------|----------|
-| Rules · skills · agents | Super Cursor mother repo `.cursor/` |
-| Project-specific plan/learn | `.growing/` (gitignored) on target project |
-
-Use upstream **install-super-cursor** flow into your application repo. PlanRun npm bundle is **not** required for pure Cursor workflows.
-
-Mapping DSH ↔ Super Cursor → [mapping-from-super-cursor.md](mapping-from-super-cursor.md) · [naming.md](naming.md).
 
 ## Workflow guard (after plan approval)
 

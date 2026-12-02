@@ -1,8 +1,8 @@
 # PlanRun workflow hooks map
 
-Super Cursor `hooks.json` → DSH Cordis extension points via **`@planrun/workflow`**.
+Workflow hooks → DSH Cordis extension points via **`@planrun/workflow`**.
 
-| Super Cursor | DSH event (`@planrun/workflow`) | Handler | Behavior |
+| Hook | DSH event (`@planrun/workflow`) | Handler | Behavior |
 |---|---|---|---|
 | `beforeSubmitPrompt` → `growth-init.sh` | `agent/pre-step` | `ensureGrowth()` | Idempotent `.growing/` seed from `templates/growth` |
 | `sessionStart` → `run-start.sh` | `agent/created` | `buildRunStartContext()` + `buildPersonaStartContext()` | Inject plan gate / ACTIVE / AUTONOMOUS + **Persona hint** |
@@ -72,4 +72,3 @@ Full design: `packages/workflow/README.md` (hooks map + guard + stamp contract, 
 ## Related
 
 - `docs/en/workflow-guard.md` — guard commands
-- `autonomy-chain.md` — AUTONOMOUS followup matrix (Super Cursor mother pack · separate repo)

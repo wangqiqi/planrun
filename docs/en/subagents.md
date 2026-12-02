@@ -1,6 +1,6 @@
 # PlanRun subagent presets (DSH)
 
-PlanRun ports Super Cursor **ship** · **review** · **spike** agents as DSH **agent presets** plus named delegation tools.
+PlanRun bundles **ship** · **review** · **spike** agents as DSH **agent presets** plus named delegation tools.
 
 ## Install presets
 
@@ -109,13 +109,13 @@ node_modules/@planrun/skill-provider/agents/
   ship.md
 ```
 
-## Mapping from Super Cursor
+## Bundled agents → presets
 
-| Super Cursor | PlanRun |
-|--------------|---------|
-| `.cursor/agents/review.md` | preset `planrun-review` + `subagent_review` |
-| `.cursor/agents/spike.md` | preset `planrun-spike` + `subagent_spike` |
-| `.cursor/agents/ship.md` | preset `planrun-ship` + `subagent_ship` |
+| `agents/*.md` | PlanRun |
+|---|---|
+| `review.md` | preset `planrun-review` + `subagent_review` |
+| `spike.md` | preset `planrun-spike` + `subagent_spike` |
+| `ship.md` | preset `planrun-ship` + `subagent_ship` |
 
 ## Out of scope (v1.6)
 

@@ -11,9 +11,8 @@ English → [en/install.md](../en/install.md) · 逐步命令 → [quickstart.md
 | **DSH 用户** — 在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 跑 Agent | **路径 A′** — `dsh plugin add "github:wangqiqi/planrun#<tag>"`（推荐：当前唯一可用通道） |
 | **DSH 用户** — 等 `@planrun/*` 上了 npm 之后 | **路径 A** — `@planrun/bundle`（尚未发布） |
 | **PlanRun 贡献者** — 改本仓 | **路径 B** — clone + `file:` bundle |
-| **Super Cursor 用户** — 只用 Cursor、不用 DSH | **路径 C** — 装 Super Cursor 母版包（独立仓库） |
 
-PlanRun 自带的 **skills** 面向 **DSH**。Super Cursor 母版（`.cursor/`）在独立仓库，不在本 checkout，也不以 `@planrun/bundle` 发布。
+PlanRun 自带的 **skills** 面向 **DSH**。PlanRun 是独立产品，不携带、不引用任何 IDE rules 包。
 
 ## 前置条件
 
@@ -78,12 +77,6 @@ dsh plugin --profile web add "file:$PLANRUN_HOME/dist-local/bundle-planrun"
 端到端校验（需已构建的 `deepseek-harness`）：`pnpm run verify:e2e` —— 会 stage 三个包、装进一次性 profile 并 boot。
 
 结构 dogfood：`pnpm run verify:dogfood`（需 `DEEPSEEK_HARNESS_HOME`）— 见 [dogfood.md](dogfood.md)。
-
-## 路径 C — 仅 Super Cursor
-
-用上游 **install-super-cursor** 装到业务仓；不必装 PlanRun npm bundle。
-
-映射 → [mapping-from-super-cursor.md](mapping-from-super-cursor.md)
 
 ## Workflow guard
 

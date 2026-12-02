@@ -4,7 +4,7 @@
 
 > **Plan once · Run with gates · Ship with receipts.**
 
-把 [Super Cursor](https://github.com/wangqiqi/cursor-ai) 的 Agent 工作流 SOP 搬进 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — **28** 个 workflow skill、**12** 人格、一套 profile bundle、项目级 `.growing/` 模板。不是 DSH fork，也不是 Cursor 插件。
+面向 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的可审计 Agent 工作流 SOP — **28** 个 workflow skill、**12** 人格、一套 profile bundle、项目级 `.growing/` 模板。不是 DSH fork，也不是 IDE 插件。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](package.json)
 [![文档](https://img.shields.io/badge/文档-znza.top%2Fplanrun-orange)](https://znza.top/planrun/zh/)
@@ -16,14 +16,14 @@
 
 ## 为什么用 PlanRun
 
-在 Cursor 里用 `/plan` · `/run` · `/release` 跑 Sprint 的人，换到 DSH 后往往缺同一套**可审计、可验证**的流程约束。
+习惯用 `/plan` · `/run` · `/release` 跑 Sprint 的人，把流程搬进纯 agent 会话后往往缺同一套**可审计、可验证**的流程约束。
 
 PlanRun 填这个缝：
 
 | 你得到 | 不是什么 |
 |---|---|
 | 28 个 bundled **skills** + **12 人格**（Cordis 插件挂载） | 不是 fork `deepseek-harness` |
-| **`@planrun/bundle`** — 一套 bundle 把 28 skills + 12 人格装进 DSH profile（当前走 GitHub tag；npm 尚未发布） | 不是 Cursor rules 复制粘贴 |
+| **`@planrun/bundle`** — 一套 bundle 把 28 skills + 12 人格装进 DSH profile（当前走 GitHub tag；npm 尚未发布） | 不是一包复制粘贴的 IDE rules |
 | **`.growing/`** — plan · learn · archive 项目本地镜像 | 不是替代 DSH 内置 `/plan` plan mode |
 
 日常口诀：**一次 sprint-plan 批准 · 一次 run 连跑 · 决策才停 · verify 才勾 ✅**
@@ -38,7 +38,6 @@ PlanRun 填这个缝：
 |------|------|
 | ✅ 已用 **DeepSeek Harness**，想要 plan → run → verify → release 纪律 | `@planrun/bundle` 挂载即可 |
 | ✅ 想要 **28 个 skill** + **12 人格**，不想手抄 rules/skills 包 | Cordis 插件 + growth 模板 |
-| ⚠️ **只用 Cursor**、没有 DSH | 用 **Super Cursor** 母版包（独立仓库）装目标项目 — 见 [install.md](docs/zh/install.md) 路径 C |
 | ❌ 要独立桌面应用或完全不要 Node | 不在范围内 — 宿主是 DSH + Node 工具链 |
 
 **许可**：MIT — 任何人可安装、修改、再分发。**不需要**作者账号或某台开发机路径。
@@ -52,15 +51,6 @@ PlanRun 填这个缝：
 | POSIX shell（`bash`/`sh`） | `install-planrun.sh` · `dsh-guard.sh` · `pnpm run` 的 verify/guard 包装脚本，由 `scripts/run-bash.mjs` 自动定位（Windows 上用 Git for Windows 或 WSL） |
 
 完整表与三条安装路径 → **[docs/zh/install.md](docs/zh/install.md)**。
-
-### PlanRun（DSH）vs Super Cursor
-
-| | **PlanRun**（`@planrun/bundle`） | **Super Cursor**（母版包 · 独立仓库） |
-|--|--------------------------------|---------------------------------------|
-| **宿主** | DeepSeek Harness profile | Cursor IDE 项目 |
-| **plan 文件** | `.growing/plan.md` | `.growing/plan.md` |
-| **安装** | `dsh plugin add "github:wangqiqi/planrun#<tag>"`（npm：尚未发布） | `install-super-cursor.sh` → 目标 `.cursor/` |
-| **本仓** | `packages/*` — npm 待发布（当前走 GitHub tag） | —（母版包已移出本仓） |
 
 ---
 
@@ -229,16 +219,16 @@ Bundle 变更后需**重启** profile（`dsh web`），不像 profile 级 patch 
 
 ---
 
-## 与 Super Cursor 命名对照
+## 命名
 
-| Super Cursor | PlanRun | 说明 |
-|---|---|---|
-| `plan` skill | **`sprint-plan`** | 避免与 DSH `/plan` plan mode 冲突；skill 与宿主命令共用 `/` 面板，同名时优先解析为宿主命令 |
-| `.growing/` | **`.growing/`** | 项目本地，通常 gitignore |
-| `AskQuestion` | **`ask_user_question`** | DSH 交互工具 |
-| `rules/*.mdc` | **`docs/zh/discipline.md`** | 常驻纪律摘要 |
+| PlanRun | 说明 |
+|---|---|
+| **`sprint-plan`** | 多任务 Sprint 规划；避免与 DSH `/plan` plan mode 冲突——skill 与宿主命令共用 `/` 面板，同名时优先解析为宿主命令 |
+| **`.growing/`** | 项目本地 plan · learn · archive 镜像，通常 gitignore |
+| **`ask_user_question`** | DSH 交互工具 |
+| **`docs/zh/discipline.md`** | 常驻纪律摘要 |
 
-完整对照 → [docs/zh/mapping-from-super-cursor.md](docs/zh/mapping-from-super-cursor.md) · [docs/zh/naming.md](docs/zh/naming.md)
+命名与包坐标 → [docs/zh/naming.md](docs/zh/naming.md)
 
 ---
 
@@ -258,7 +248,7 @@ pnpm run gate-check    # 有 plan 时
 pnpm run typecheck
 ```
 
-`verify-planrun.sh` 校验 **28** 个 skill 目录、**12** 人格 catalog、**4** 个 subagent preset、bundled `agents/*.md`、long/delivery reference、guard 脚本与 npm scripts，并确保 Super Cursor 残留 token（`.growing` · `AskQuestion` · `runner.sh`）不出现在 bundled skills 中。它还会在这些情况报错：bundle 内 skill 名与官方 DSH skill（`dsh-badge` · `office-*` · `cordis-*`）或命令（`plan` · `compact` · `goal` · `feedback`）冲突、生成的 `cordis.patch.yml` 过期（或 `dsh.bundle.patch` 退回数组——catalog 门只收字符串）、以及使用了已废弃的 DSH 表面（`agent/session-start` · `kind: 'plugin'` · 逐工具 `persona`/`toolFilter` · `backgroundMode`/`enableRunInBackground` · `list-agents` 子路径 · `{{cwd}}` 提示词变量）。bundle 内 skill 仍指向已废弃入口（`install-planrun.sh --preset` · `.agent-presets`）、或任何仓库内 markdown 相对链接失效时，它同样会报错——这样一次文档搬家不会留下断链。
+`verify-planrun.sh` 校验 **28** 个 skill 目录、**12** 人格 catalog、**4** 个 subagent preset、bundled `agents/*.md`、long/delivery reference、guard 脚本与 npm scripts，并确保已退役的遗留 token（`AskQuestion` · `runner.sh`）不出现在 bundled skills 中。它还会在这些情况报错：bundle 内 skill 名与官方 DSH skill（`dsh-badge` · `office-*` · `cordis-*`）或命令（`plan` · `compact` · `goal` · `feedback`）冲突、生成的 `cordis.patch.yml` 过期（或 `dsh.bundle.patch` 退回数组——catalog 门只收字符串）、以及使用了已废弃的 DSH 表面（`agent/session-start` · `kind: 'plugin'` · 逐工具 `persona`/`toolFilter` · `backgroundMode`/`enableRunInBackground` · `list-agents` 子路径 · `{{cwd}}` 提示词变量）。bundle 内 skill 仍指向已废弃入口（`install-planrun.sh --preset` · `.agent-presets`）、或任何仓库内 markdown 相对链接失效时，它同样会报错——这样一次文档搬家不会留下断链。
 
 `verify-plugin-e2e.sh` 是唯一能证明插件**真的能加载**的检查：它打包三个包、装进一次性 profile、断言 `--dump-config` 里的 bundle 行、导入 skill catalog，并 headless boot。以下情况会失败：`failed to import`、dsh peer 范围不兼容、或 session format 拒绝的 message source kind。
 
@@ -315,10 +305,9 @@ pnpm run typecheck
 | **站点** | [znza.top/planrun/zh](https://znza.top/planrun/zh/)（`docs/en/` · `docs/zh/`） |
 | [quickstart.md](docs/zh/quickstart.md) | 安装与 dogfood |
 | [dogfood.md](docs/zh/dogfood.md) | Harness 结构 dogfood（`verify:dogfood`） |
-| [mapping-from-super-cursor.md](docs/zh/mapping-from-super-cursor.md) | Super Cursor → PlanRun 映射 |
 | [naming.md](docs/zh/naming.md) | 命名与包坐标 |
 | [workflow-guard.md](docs/zh/workflow-guard.md) | Sprint 闸门（dsh-guard） |
-| [workflow-hooks-map.md](docs/zh/workflow-hooks-map.md) | Cursor hook → DSH 触点映射 |
+| [workflow-hooks-map.md](docs/zh/workflow-hooks-map.md) | 工作流 hook → DSH 触点映射 |
 | [publish.md](docs/zh/publish.md) | npm 发布流程（尚未执行）· GitHub 直装通道 |
 | [subagents.md](docs/zh/subagents.md) | ship · review · spike 预设与委派 |
 

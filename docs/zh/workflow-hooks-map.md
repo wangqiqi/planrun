@@ -1,8 +1,8 @@
 # PlanRun workflow hooks 映射
 
-Super Cursor `hooks.json` → DSH Cordis 扩展点（**`@planrun/workflow`**）。
+Workflow hooks → DSH Cordis 扩展点（**`@planrun/workflow`**）。
 
-| Super Cursor | DSH 事件 | 处理 | 行为 |
+| Hook | DSH 事件 | 处理 | 行为 |
 |--------------|----------|------|------|
 | `beforeSubmitPrompt` → `growth-init.sh` | `agent/pre-step` | `ensureGrowth()` | 幂等种子 `.growing/` |
 | `sessionStart` → `run-start.sh` | `agent/created` | `buildRunStartContext()` + Persona | 注入 plan 闸门 / ACTIVE / Persona hint |
@@ -30,5 +30,4 @@ Super Cursor `hooks.json` → DSH Cordis 扩展点（**`@planrun/workflow`**）�
 
 ## 相关
 
-- [workflow-guard.md](workflow-guard.md) — guard 命令  
-- Super Cursor 母版 `autonomy-chain.md` — AUTONOMOUS 矩阵
+- [workflow-guard.md](workflow-guard.md) — guard 命令

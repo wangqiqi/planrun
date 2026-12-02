@@ -1,6 +1,6 @@
 # PlanRun subagent 预设（DSH）
 
-将 Super Cursor **ship** · **review** · **spike** agent 移植为 DSH **agent preset** + 命名委派工具。
+把 **ship** · **review** · **spike** agent 打包为 DSH **agent preset** + 命名委派工具。
 
 ## 安装预设
 
@@ -93,13 +93,13 @@ node_modules/@planrun/skill-provider/agents/
   review.md · spike.md · ship.md
 ```
 
-## Super Cursor 对照
+## 对照
 
-| Super Cursor | PlanRun |
-|--------------|---------|
-| `.cursor/agents/review.md` | `planrun-review` + `subagent_review` |
-| `.cursor/agents/spike.md` | `planrun-spike` + `subagent_spike` |
-| `.cursor/agents/ship.md` | `planrun-ship` + `subagent_ship` |
+| `agents/*.md` | PlanRun |
+|---|---|
+| `review.md` | `planrun-review` + `subagent_review` |
+| `spike.md` | `planrun-spike` + `subagent_spike` |
+| `ship.md` | `planrun-ship` + `subagent_ship` |
 
 ## v1.6 未做
 
