@@ -67,9 +67,9 @@ ls "$DSH_HOME/profiles/web/node_modules/@planrun/skill-provider/skills/"
 
 ## Path A′ — GitHub tag (recommended — works today)
 
-The repo root is itself a DSH bundle: `dsh.bundle.patch` points at `cordis.patch.yml` (rows use
-paths relative to the patch, which DSH turns into `file://` URLs) and at
-`packages/bundle-planrun/presets.patch.yml` for the four agent presets. Nothing has to be
+The repo root is itself a DSH bundle: `dsh.bundle.patch` points at the generated
+`cordis.patch.yml` (skills/workflow rows use paths relative to the patch, which DSH
+turns into `file://` URLs, followed by the four agent preset rows). Nothing has to be
 published to npm:
 
 ```sh

@@ -11,13 +11,11 @@
       "default": "./lib/index.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./presets.patch.yml": "./presets.patch.yml",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/**/*.js",
     "cordis.patch.yml",
-    "presets.patch.yml",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
@@ -31,10 +29,7 @@
   },
   "dsh": {
     "bundle": {
-      "patch": [
-        "./cordis.patch.yml",
-        "./presets.patch.yml"
-      ]
+      "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {

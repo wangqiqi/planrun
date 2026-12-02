@@ -51,7 +51,7 @@ dsh --profile web --dump-config | grep planrun-skills
 
 ## 路径 A′ — GitHub tag 直装（推荐：当前可用）
 
-仓库根本身就是一个 DSH bundle：`dsh.bundle.patch` 指向 `cordis.patch.yml`（行名用相对本文件的路径，DSH 会转成 `file://` URL）以及 `packages/bundle-planrun/presets.patch.yml`（四个 agent preset）。不需要发布到 npm：
+仓库根本身就是一个 DSH bundle：`dsh.bundle.patch` 指向生成合并的 `cordis.patch.yml`（skills/workflow 行用相对本文件的路径，DSH 会转成 `file://` URL，随后是四个 agent preset 行）。不需要发布到 npm：
 
 ```sh
 dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # 当前版本：#v1.10.2

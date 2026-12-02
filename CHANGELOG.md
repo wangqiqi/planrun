@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **Single merged bundle patch per install surface** — the former `cordis.patch.yml` +
+  `presets.patch.yml` pair (a `dsh.bundle.patch` array) is now merged into one generated
+  `cordis.patch.yml` each for the root git channel and `@planrun/bundle`: hand-written
+  base rows first, the four generated agent-preset rows after. `dsh.bundle.patch` is a
+  single non-empty string again, which the catalog static review
+  (imsai-sh/awesome-deepseek-harness-plugins) requires — the DSH runtime accepts an array
+  too, so install semantics are unchanged (patch rows still apply in the same order;
+  proven by `verify:github` e2e through the real composer). Base rows live in
+  `cordis.base.patch.yml`; `scripts/gen-presets.mjs` writes both merged files and
+  `--check` guards staleness. `verify-planrun.sh` now fails on a stale
+  `presets.patch.yml` and on a `dsh.bundle.patch` that regresses to an array.
+
 ## [1.10.2] - 2026-11-27
 
 ### Fixed

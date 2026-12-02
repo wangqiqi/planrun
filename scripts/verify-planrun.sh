@@ -451,35 +451,51 @@ fi
 if ! node "$ROOT/scripts/gen-presets.mjs" --check; then
   FAIL=1
 fi
-PRESET_PATCH="$ROOT/packages/bundle-planrun/presets.patch.yml"
-if [[ ! -f "$PRESET_PATCH" ]]; then
-  echo "MISSING: packages/bundle-planrun/presets.patch.yml"
+# The presets now ride the single merged cordis.patch.yml per install surface
+# (the former cordis.patch.yml + presets.patch.yml pair was merged because the
+# catalog static review accepts a single non-empty string for dsh.bundle.patch).
+if [[ -f "$ROOT/presets.patch.yml" ]] || [[ -f "$ROOT/packages/bundle-planrun/presets.patch.yml" ]]; then
+  echo "STALE: a presets.patch.yml survived the merge — presets ride cordis.patch.yml now"
   FAIL=1
-else
+fi
+for merged in "$ROOT/cordis.patch.yml" "$ROOT/packages/bundle-planrun/cordis.patch.yml"; do
+  rel="${merged#"$ROOT"/}"
+  if [[ ! -f "$merged" ]]; then
+    echo "MISSING: $rel"
+    FAIL=1
+    continue
+  fi
   for preset in planrun planrun-review planrun-spike planrun-ship; do
-    if ! grep -q "id: preset-$preset$" "$PRESET_PATCH"; then
-      echo "MISSING: presets.patch.yml declaration preset-$preset"
+    if ! grep -q "id: preset-$preset$" "$merged"; then
+      echo "MISSING: $rel declaration preset-$preset"
       FAIL=1
     fi
   done
-  if ! grep -q "@deepseek-ai/dsh-agent-preset" "$PRESET_PATCH"; then
-    echo "MISSING: presets.patch.yml must declare @deepseek-ai/dsh-agent-preset"
+  if ! grep -q "@deepseek-ai/dsh-agent-preset" "$merged"; then
+    echo "MISSING: $rel must declare @deepseek-ai/dsh-agent-preset"
     FAIL=1
   else
-    echo "OK: presets.patch.yml declarations"
+    echo "OK: $rel merged preset declarations"
   fi
-  if ! node -e "
-    const p = require(process.argv[process.argv.length - 1])
+done
+# Regression guard for the catalog gate (imsai-sh/awesome-deepseek-harness-plugins
+# static review): dsh.bundle.patch must stay a single non-empty string — an
+# array is legal for the DSH runtime but would re-break the catalog submission.
+if ! node -e "
+  const [root, bundle] = [process.argv[1], process.argv[2]].map((f) => require(f))
+  for (const p of [root, bundle]) {
     const patch = p.dsh?.bundle?.patch
-    const list = Array.isArray(patch) ? patch : [patch]
-    if (!list.includes('./presets.patch.yml')) process.exit(1)
-    if (!(p.files ?? []).includes('presets.patch.yml')) process.exit(1)
-  " "$ROOT/packages/bundle-planrun/package.json"; then
-    echo "FAIL: bundle manifest must declare and ship ./presets.patch.yml"
-    FAIL=1
-  else
-    echo "OK: bundle manifest ships presets.patch.yml"
-  fi
+    if (typeof patch !== 'string' || patch.trim() === '') process.exit(1)
+  }
+  if (root.dsh.bundle.patch !== './cordis.patch.yml') process.exit(1)
+  if (bundle.dsh.bundle.patch !== './cordis.patch.yml') process.exit(1)
+  if (!(bundle.files ?? []).includes('cordis.patch.yml')) process.exit(1)
+  if (bundle.exports?.['./presets.patch.yml'] !== undefined) process.exit(1)
+" "$ROOT/package.json" "$ROOT/packages/bundle-planrun/package.json"; then
+  echo "FAIL: dsh.bundle.patch must be a single non-empty string (catalog static review)"
+  FAIL=1
+else
+  echo "OK: single-string dsh.bundle.patch (catalog static review)"
 fi
 for agent in ship review spike; do
   if [[ ! -f "$ROOT/packages/skill-provider/agents/$agent.md" ]]; then

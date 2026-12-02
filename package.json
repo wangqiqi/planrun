@@ -7,10 +7,7 @@
   "type": "module",
   "dsh": {
     "bundle": {
-      "patch": [
-        "./cordis.patch.yml",
-        "./packages/bundle-planrun/presets.patch.yml"
-      ]
+      "patch": "./cordis.patch.yml"
     }
   },
   "scripts": {

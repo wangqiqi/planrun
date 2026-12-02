@@ -42,7 +42,7 @@ pnpm run verify:dogfood
 1. **Harness layout** — root `package.json` or `AGENTS.md`
 2. **Plan fixture** — `templates/dogfood/plan-fixture.md` (HTML meta + TASK table)
 3. **Guard loop** — `DSH_GROWTH_PLAN=<fixture>` → `gate-check` · `plan-check` · `next-task`
-4. **Bundle artifacts** — `bundle-planrun` · `skill-provider` · `workflow` `lib/` after `pnpm run build`, plus `cordis.patch.yml` and the generated `presets.patch.yml`
+4. **Bundle artifacts** — `bundle-planrun` · `skill-provider` · `workflow` `lib/` after `pnpm run build`, plus the generated merged `cordis.patch.yml` (base rows + preset rows)
 5. **28 skills** — disk inventory + `master/routes.md` references
 6. **Install seed** — `install-planrun.sh` creates `.growing/` plus a usable version manifest (`.planrun-manifest.json`) on a temp git root (does not modify harness)
 

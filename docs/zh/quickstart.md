@@ -103,7 +103,7 @@ plan 路径：`.growing/plan.md`（开发 PlanRun 本身可用 `.growing/plan.md
 
 ### Subagent 预设（v1.6）
 
-四个 `planrun*` preset 现在**随 bundle 一起安装**（`packages/bundle-planrun/presets.patch.yml` 里的官方 `@deepseek-ai/dsh-agent-preset` 声明）：
+四个 `planrun*` preset 现在**随 bundle 一起安装**（`packages/bundle-planrun/cordis.patch.yml` 生成合并里的官方 `@deepseek-ai/dsh-agent-preset` 声明）：
 
 ```sh
 dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # 当前版本：#v1.10.2

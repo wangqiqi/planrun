@@ -37,7 +37,7 @@ pnpm run verify:dogfood
 1. Harness 布局（`package.json` 或 `AGENTS.md`）  
 2. Plan fixture — `templates/dogfood/plan-fixture.md`  
 3. Guard 循环 — `gate-check` · `plan-check` · `next-task`  
-4. Bundle 产物 — skill-provider · workflow · bundle `lib/`，以及 `cordis.patch.yml` 和生成的 `presets.patch.yml`  
+4. Bundle 产物 — skill-provider · workflow · bundle `lib/`，以及生成合并的 `cordis.patch.yml`（base 行 + preset 行）  
 5. **28 skills** 磁盘清单 + `master/routes.md`  
 6. `install-planrun.sh` 在临时 git 根种子 `.growing/` + 可用的版本清单（`.planrun-manifest.json`）
 

@@ -104,17 +104,17 @@ docs/                   # en/ · zh/ — VitePress 文档站
 | 组件 | 包 / 路径 | 作用 |
 |---|---|---|
 | Bundled skills | `@planrun/skill-provider` | 28 workflow skills + `config/roles.json`（12 人格） |
-| Profile bundle | `@planrun/bundle` | `cordis.patch.yml` 挂载 skill provider + **workflow**；`presets.patch.yml` 声明 4 个 agent preset |
-| Agent presets | `presets/` → `presets.patch.yml` | 官方 `@deepseek-ai/dsh-agent-preset` 声明（由 `scripts/gen-presets.mjs` 生成） |
+| Profile bundle | `@planrun/bundle` | 单个生成的 `cordis.patch.yml` 挂载 skill provider + **workflow** 并声明 4 个 agent preset（base 行 + preset 行合并） |
+| Agent presets | `presets/` → 并入 `cordis.patch.yml` 的生成行 | 官方 `@deepseek-ai/dsh-agent-preset` 声明（由 `scripts/gen-presets.mjs` 合并进每个安装面的单文件 patch） |
 | Growth 模板 | `templates/growth/` | 项目本地 `.growing/` 种子 |
 | 安装脚本 | `scripts/install-planrun.sh` | 复制 growth 模板 + 打印 profile 说明 |
 | Workflow guard | `scripts/dsh-guard.sh` | `gate-check` · `plan-check` · `task-verify` · `next-task` · `doctor` |
 
-Bundle 声明（`patch` 是**有序列表**，与官方 `dsh-web-app` 同模式）：
+Bundle 声明（`patch` 是**单个字符串**——catalog 静态审查只收非空字符串，原两文件列表已按序合并成一个文件；DSH 运行时本身也接受数组）：
 
 ```json
 "dsh": {
-  "bundle": { "patch": ["./cordis.patch.yml", "./presets.patch.yml"] }
+  "bundle": { "patch": "./cordis.patch.yml" }
 }
 ```
 
@@ -198,7 +198,7 @@ plan 路径：`.growing/plan.md`（开发本仓时自动回退读 `.growing/plan
 ### 4 · 在会话中使用
 
 用 **standard** preset（或 bundle 自带的 **planrun** / **planrun-review** / **planrun-spike** / **planrun-ship**），按场景加载 skill。
-四个 preset 由 `@planrun/bundle` 的 `presets.patch.yml` 声明，装完 bundle 重启 `dsh web` 即在 preset 选择器可见（无需再手动复制目录）：
+四个 preset 声明在 `@planrun/bundle` 的合并版 `cordis.patch.yml` 里，装完 bundle 重启 `dsh web` 即在 preset 选择器可见（无需再手动复制目录）：
 
 | Skill | 何时加载 |
 |---|---|
@@ -258,7 +258,7 @@ pnpm run gate-check    # 有 plan 时
 pnpm run typecheck
 ```
 
-`verify-planrun.sh` 校验 **28** 个 skill 目录、**12** 人格 catalog、**4** 个 subagent preset、bundled `agents/*.md`、long/delivery reference、guard 脚本与 npm scripts，并确保 Super Cursor 残留 token（`.growing` · `AskQuestion` · `runner.sh`）不出现在 bundled skills 中。它还会在这些情况报错：bundle 内 skill 名与官方 DSH skill（`dsh-badge` · `office-*` · `cordis-*`）或命令（`plan` · `compact` · `goal` · `feedback`）冲突、`presets.patch.yml` 过期、以及使用了已废弃的 DSH 表面（`agent/session-start` · `kind: 'plugin'` · 逐工具 `persona`/`toolFilter` · `backgroundMode`/`enableRunInBackground` · `list-agents` 子路径 · `{{cwd}}` 提示词变量）。bundle 内 skill 仍指向已废弃入口（`install-planrun.sh --preset` · `.agent-presets`）、或任何仓库内 markdown 相对链接失效时，它同样会报错——这样一次文档搬家不会留下断链。
+`verify-planrun.sh` 校验 **28** 个 skill 目录、**12** 人格 catalog、**4** 个 subagent preset、bundled `agents/*.md`、long/delivery reference、guard 脚本与 npm scripts，并确保 Super Cursor 残留 token（`.growing` · `AskQuestion` · `runner.sh`）不出现在 bundled skills 中。它还会在这些情况报错：bundle 内 skill 名与官方 DSH skill（`dsh-badge` · `office-*` · `cordis-*`）或命令（`plan` · `compact` · `goal` · `feedback`）冲突、生成的 `cordis.patch.yml` 过期（或 `dsh.bundle.patch` 退回数组——catalog 门只收字符串）、以及使用了已废弃的 DSH 表面（`agent/session-start` · `kind: 'plugin'` · 逐工具 `persona`/`toolFilter` · `backgroundMode`/`enableRunInBackground` · `list-agents` 子路径 · `{{cwd}}` 提示词变量）。bundle 内 skill 仍指向已废弃入口（`install-planrun.sh --preset` · `.agent-presets`）、或任何仓库内 markdown 相对链接失效时，它同样会报错——这样一次文档搬家不会留下断链。
 
 `verify-plugin-e2e.sh` 是唯一能证明插件**真的能加载**的检查：它打包三个包、装进一次性 profile、断言 `--dump-config` 里的 bundle 行、导入 skill catalog，并 headless boot。以下情况会失败：`failed to import`、dsh peer 范围不兼容、或 session format 拒绝的 message source kind。
 

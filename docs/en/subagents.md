@@ -5,8 +5,8 @@ PlanRun ports Super Cursor **ship** · **review** · **spike** agents as DSH **a
 ## Install presets
 
 The four presets ship **inside the bundle** as `@deepseek-ai/dsh-agent-preset`
-declarations (`packages/bundle-planrun/presets.patch.yml`), so installing the
-bundle is all it takes:
+declarations (merged into `packages/bundle-planrun/cordis.patch.yml` by
+`scripts/gen-presets.mjs`), so installing the bundle is all it takes:
 
 ```sh
 dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # current release: #v1.10.2

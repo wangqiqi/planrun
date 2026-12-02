@@ -18,8 +18,8 @@ usage() {
 注意: 目标为 planrun 源仓库本身时拒绝 --copy-plan（源仓的 plan 是活动 sprint 计划，
        模板请手动 cp）；不带 --copy-plan 的 seeding 照常放行。
        agent presets 不再复制到 ~/.dsh/.agent-presets（DSH 已不读取该目录）。
-      四个 planrun preset 现在由 @planrun/bundle 的 presets.patch.yml 作为
-      @deepseek-ai/dsh-agent-preset 声明随 bundle 一起安装。
+      四个 planrun preset 现在由 @planrun/bundle 的 cordis.patch.yml（生成合并的单文件）
+      作为 @deepseek-ai/dsh-agent-preset 声明随 bundle 一起安装。
 
 示例:
   export PLANRUN_HOME=/path/to/planrun
