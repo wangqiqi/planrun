@@ -10,7 +10,7 @@
  * how SPRINT-01 was born).
  *
  * Written to `<project>/.growing/.planrun-manifest.json` (legacy
- * `.dsh/growth/` and `.cursorGrowth/` locations are read-only fallbacks):
+ * `.dsh/growth/` location is a read-only fallback):
  * {
  *   "schema": 1,
  *   "planrunVersion": "1.9.0",
@@ -35,7 +35,6 @@ export const PLAN_TEMPLATE_SCHEMA = 1
 export const MANIFEST_REL = join('.growing', '.planrun-manifest.json')
 export const LEGACY_MANIFEST_RELS = [
   join('.dsh', 'growth', '.planrun-manifest.json'),
-  join('.cursorGrowth', '.planrun-manifest.json'),
 ]
 
 /**

@@ -4,7 +4,7 @@
  * an install still agree with each other:
  *
  *   1. manifest         `.growing/.planrun-manifest.json` exists and is readable
- *                        (legacy `.dsh/growth/` / `.cursorGrowth/` locations are read-only fallbacks)
+ *                        (legacy `.dsh/growth/` location is a read-only fallback)
  *   2. guard-files      installed `scripts/*` match the manifest hashes *and* the
  *                       PlanRun reference copy (templates SSOT)
  *   3. plan-template    recorded template schema vs this build, plan.md present,
@@ -13,7 +13,7 @@
  *                       other, with the reference build, and with what the project
  *                       recorded at install time
  *   5. leftover         no pre-unification growth remnant beside `.growing/`
- *                       (bare `.dsh/` shell · surviving `.dsh/growth` · `.cursorGrowth`)
+ *                       (bare `.dsh/` shell · surviving `.dsh/growth`)
  *   6. repo-drift       when the project root *is* the planrun source repo (dogfood),
  *                       the planrun installed in the DSH profile must not lag behind
  *                       the repo's own version — the omd npm-vs-repo incident
@@ -60,7 +60,6 @@ const CORE_META = ['PLANNING', 'SPRINT', 'PLAN_APPROVED', 'VERIFY']
 function growthDirAt(root) {
   if (existsSync(join(root, '.growing'))) return join(root, '.growing')
   if (existsSync(join(root, '.dsh', 'growth'))) return join(root, '.dsh', 'growth')
-  if (existsSync(join(root, '.cursorGrowth'))) return join(root, '.cursorGrowth')
   return null
 }
 
@@ -341,16 +340,15 @@ export function checkPlanTemplate(projectRoot, { manifest, planFile }) {
 }
 
 /**
- * Pre-unification installs seeded growth at `.dsh/growth/` (and even earlier at
- * `.cursorGrowth/`). The current build only writes `.growing/`, so anything left
- * beside it is a remnant: an empty `.dsh/` shell after the install `mv`'d the
- * contents out, or a surviving legacy tree that the user never re-installed.
+ * Pre-unification installs seeded growth at `.dsh/growth/`. The current build
+ * only writes `.growing/`, so anything left beside it is a remnant: an empty
+ * `.dsh/` shell after the install `mv`'d the contents out, or a surviving
+ * legacy tree that the user never re-installed.
  */
 export function checkLeftover(projectRoot) {
   const growing = existsSync(join(projectRoot, '.growing'))
   const dshGrowth = existsSync(join(projectRoot, '.dsh', 'growth'))
   const bareDsh = !dshGrowth && existsSync(join(projectRoot, '.dsh'))
-  const cursor = existsSync(join(projectRoot, '.cursorGrowth'))
 
   if (growing && dshGrowth) {
     return drift(
@@ -358,14 +356,6 @@ export function checkLeftover(projectRoot) {
       '旧 growth 残留',
       '`.dsh/growth/` 与 `.growing/` 并存（旧路径残留）',
       '将 .dsh/growth/ 的独有内容并入 .growing/，然后 rm -rf .dsh',
-    )
-  }
-  if (growing && cursor) {
-    return drift(
-      'leftover',
-      '旧 growth 残留',
-      '`.cursorGrowth/` 与 `.growing/` 并存（旧路径残留）',
-      '将 .cursorGrowth/ 的独有内容并入 .growing/，然后 rm -rf .cursorGrowth',
     )
   }
   if (growing && bareDsh) {
@@ -384,18 +374,10 @@ export function checkLeftover(projectRoot) {
       'bash scripts/install-planrun.sh --here  # 自动迁移到 .growing/',
     )
   }
-  if (!growing && cursor) {
-    return drift(
-      'leftover',
-      '旧 growth 残留',
-      '只有旧 growth 目录 .cursorGrowth，没有 `.growing/`（未迁移）',
-      'bash scripts/install-planrun.sh --here  # 自动迁移到 .growing/',
-    )
-  }
   if (!growing && bareDsh) {
     return skip('leftover', '旧 growth 残留', '没有 growth 目录（见项目定位检查）')
   }
-  return ok('leftover', '旧 growth 残留', '无 .dsh/ 或 .cursorGrowth/ 残留')
+  return ok('leftover', '旧 growth 残留', '无 .dsh/ 残留')
 }
 
 export function checkPackages(packages, { referenceVersion, manifest }) {

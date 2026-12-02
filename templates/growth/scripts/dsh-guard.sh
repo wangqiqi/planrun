@@ -58,7 +58,7 @@ resolve_plan_file() {
   fi
   dir="$(pwd)"
   while [[ "$dir" != "/" ]]; do
-    for candidate in "$dir/.growing/plan.md" "$dir/.dsh/growth/plan.md" "$dir/.cursorGrowth/plan.md"; do
+    for candidate in "$dir/.growing/plan.md" "$dir/.dsh/growth/plan.md"; do
       if [[ -f "$candidate" ]]; then
         echo "$(cd "$(dirname "$candidate")" && pwd)/$(basename "$candidate")"
         return 0
@@ -66,7 +66,7 @@ resolve_plan_file() {
     done
     dir="$(dirname "$dir")"
   done
-  for candidate in "$ROOT/.growing/plan.md" "$ROOT/.dsh/growth/plan.md" "$ROOT/.cursorGrowth/plan.md"; do
+  for candidate in "$ROOT/.growing/plan.md" "$ROOT/.dsh/growth/plan.md"; do
     if [[ -f "$candidate" ]]; then
       echo "$candidate"
       return 0
@@ -704,8 +704,8 @@ case "$cmd" in
 
 Plan 路径（优先级）:
   1. 环境变量 DSH_GROWTH_PLAN
-  2. .growing/plan.md（目标项目 · 与 Super Cursor 对齐）
-  3. .dsh/growth/plan.md · .cursorGrowth/plan.md（旧路径 · 只读回退）
+  2. .growing/plan.md（目标项目 · 规范路径）
+  3. .dsh/growth/plan.md（旧路径 · 只读回退）
 
 环境变量:
   DSH_GROWTH_PLAN          显式 plan 路径

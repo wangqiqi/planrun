@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Parse plan.md — dsh-guard (ported from Super Cursor plan-parse)
+# Parse plan.md — dsh-guard
 set -euo pipefail
 
 PLAN_FILE="${1:-plan.md}"

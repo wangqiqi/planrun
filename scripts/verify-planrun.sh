@@ -12,7 +12,7 @@ SKILLS="$ROOT/packages/skill-provider/skills"
 # time in verify-plugin-e2e.sh, so adding a skill meant editing three files.
 read -r -a EXPECTED <<<"$(node "$ROOT/scripts/skills-manifest.mjs")"
 read -r -a MODEL_INVOCABLE <<<"$(node "$ROOT/scripts/skills-manifest.mjs" --model-invocable)"
-FORBIDDEN_PATTERNS='\.cursorGrowth|AskQuestion|runner\.sh'
+FORBIDDEN_PATTERNS='AskQuestion|runner\.sh'
 RETIRED_PATTERNS='install-planrun\.sh --preset|\.agent-presets|session-start'
 FAIL=0
 
@@ -173,28 +173,29 @@ else
   FAIL=1
 fi
 
-echo "==> Checking DSH adaptation (no Cursor-only tokens in bundled skills)"
+echo "==> Checking DSH adaptation (no retired legacy tokens in bundled skills)"
 while IFS= read -r skill_dir; do
   base="$(basename "$skill_dir")"
   if grep -qE "$FORBIDDEN_PATTERNS" "$skill_dir/SKILL.md" 2>/dev/null; then
-    echo "FAIL: skills/$base/SKILL.md contains forbidden Cursor-only token"
+    echo "FAIL: skills/$base/SKILL.md contains forbidden legacy token"
     grep -nE "$FORBIDDEN_PATTERNS" "$skill_dir/SKILL.md" || true
     FAIL=1
   fi
   if [[ -d "$skill_dir/reference" ]]; then
     while IFS= read -r ref_file; do
       if grep -qE "$FORBIDDEN_PATTERNS" "$ref_file" 2>/dev/null; then
-        echo "FAIL: $ref_file contains forbidden Cursor-only token"
+        echo "FAIL: $ref_file contains forbidden legacy token"
         grep -nE "$FORBIDDEN_PATTERNS" "$ref_file" || true
         FAIL=1
       fi
     done < <(find "$skill_dir/reference" -name '*.md' -type f)
   fi
   # Scripts and data shipped inside a skill went unscanned, which is how
-  # `.cursorGrowth` survived in code-stats-viz/scripts/code_stats_viz.py.
+  # retired tokens survived in non-SKILL.md skill files (e.g. code-stats-viz
+  # scripts).
   while IFS= read -r extra_file; do
     if grep -qE "$FORBIDDEN_PATTERNS" "$extra_file" 2>/dev/null; then
-      echo "FAIL: ${extra_file#"$SKILLS"/} contains forbidden Cursor-only token"
+      echo "FAIL: ${extra_file#"$SKILLS"/} contains forbidden legacy token"
       grep -nE "$FORBIDDEN_PATTERNS" "$extra_file" || true
       FAIL=1
     fi
@@ -203,7 +204,7 @@ done < <(find "$SKILLS" -mindepth 1 -maxdepth 1 -type d)
 
 echo "==> Checking retired surfaces (preset install path · session-start event)"
 # These tokens were valid before v1.7 and are wrong now; scan every bundled
-# markdown file, including master/routes.md, which the Cursor-token loop skips.
+# markdown file, including master/routes.md, which the legacy-token loop skips.
 retired=0
 while IFS= read -r skill_md; do
   if grep -qE "$RETIRED_PATTERNS" "$skill_md" 2>/dev/null; then

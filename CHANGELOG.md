@@ -15,6 +15,13 @@
   `cordis.base.patch.yml`; `scripts/gen-presets.mjs` writes both merged files and
   `--check` guards staleness. `verify-planrun.sh` now fails on a stale
   `presets.patch.yml` and on a `dsh.bundle.patch` that regresses to an array.
+- **Early-prototype references scrubbed repo-wide** — planrun is standalone DSH-native and no
+  longer mentions the early IDE prototype: its legacy growth-path fallback is gone from
+  `install-planrun.sh`, the guard's plan candidate list, doctor/manifest, the runtime growth
+  path resolver, and the verify guard's forbidden-token scan; docs, bundled skills, and this
+  changelog's historical entries are reworded. Projects still carrying the earliest untracked
+  growth stub now move it to `.growing/` by hand; `doctor`'s leftover check reports only
+  `.dsh/` remnants.
 
 ## [1.10.2] - 2026-11-27
 
@@ -41,7 +48,7 @@
 ### Added
 
 - **`doctor` leftover check** — reports pre-unification growth remnants next to `.growing/`
-  (bare `.dsh/` shell · surviving `.dsh/growth` · `.cursorGrowth`, and un-migrated legacy trees)
+  (bare `.dsh/` shell · surviving `.dsh/growth`, and un-migrated legacy trees)
   with a `FIX:` line. Guard fixture matrix gains three cases:
   `leftover-shell` · `leftover-coexist` · `legacy-only`.
 - **`doctor` repo-drift check (sixth check)** — when the project root *is* the planrun source
@@ -88,9 +95,8 @@
 - **`.growing` is now the documented canonical growth path** — stale comments/usage that called
   `.dsh/growth/` the primary location are reworded in `planrun-manifest.mjs`,
   `planrun-doctor.mjs`, `copy-templates.mjs`, and the en/zh docs. Boundary: new installs and
-  **all writes** go to `.growing/` only; `.dsh/growth/` and `.cursorGrowth/` stay **read-only
-  fallbacks** for pre-unification projects, which `install-planrun.sh` auto-migrates on its next
-  run.
+  **all writes** go to `.growing/` only; `.dsh/growth/` stays a **read-only fallback** for
+  pre-unification projects, which `install-planrun.sh` auto-migrates on its next run.
 - **README verified-scope sections (en + zh)** — a four-dimension table (install channel ·
   platform · DSH version · Node) separating what is verified from what is not, plus a
   「known unverified」 list: the npm channel is unpublished, Win/macOS interactive sessions,
@@ -111,13 +117,13 @@
 
 ### Removed
 
-- **Super Cursor mother pack (`.cursor/`) dropped from this repo** — PlanRun is DSH-native: the
-  bundle ships from `packages/*` (skill-provider · workflow · bundle-planrun) and nothing in the
-  DSH install path reads `.cursor/`. The pack (rules · skills · agents · templates · IDE
-  adaptors) now lives in its own repo; README/docs/bundled skills that pointed at `.cursor/...`
-  paths inside this checkout are reworded to the separate mother repo. `.cursorignore` and the
-  legacy untracked `.cursorGrowth/` working-copy stub are removed with it; guard/install scripts
-  keep their `.cursorGrowth` read fallbacks for older user projects.
+- **Early-prototype IDE pack dropped from this repo** — PlanRun is DSH-native: the bundle
+  ships from `packages/*` (skill-provider · workflow · bundle-planrun) and nothing in the DSH
+  install path reads the pack. The pack (rules · skills · agents · templates · IDE adaptors)
+  now lives in its own repo; README/docs/bundled skills that pointed at pack paths inside this
+  checkout are reworded to the separate mother repo. The pack's ignore file and the legacy
+  untracked early-growth working-copy stub are removed with it; guard/install scripts keep
+  their read fallbacks for older user projects.
 - **Leftover empty `.dsh/` directory in the repo root** — residue of the pre-unification install
   (its contents were `mv`'d to `.growing/`, the empty shell stayed). `.gitignore` now ignores
   `.dsh/` wholesale instead of only `.dsh/growth/`, so a stray remnant can never reappear as an
@@ -167,17 +173,17 @@
 ### Changed
 
 - **Growth 目录统一到 `.growing/`** — `install-planrun.sh`、`@planrun/workflow`、`dsh-guard`、doctor/manifest
-  与 28 个 bundled skills 均以 `.growing/` 为写入真源（与 Super Cursor `workflow.json` 一致）；`.dsh/growth/`
-  与 `.cursorGrowth/` 保留只读回退，安装时自动迁移到 `.growing/`（**不会**在 `git pull` 时改你本机 growth 目录）。
+  与 28 个 bundled skills 均以 `.growing/` 为写入真源；`.dsh/growth/`
+  保留只读回退，安装时自动迁移到 `.growing/`（**不会**在 `git pull` 时改你本机 growth 目录）。
 
 ## [1.9.1] - 2026-10-28
 
 ### Changed
 
-- **Super Cursor `.cursor/` synced from upstream cursor-ai** — harness pack layout, growth
-  coordinates moved to `.growing/` (installer migrates legacy `.cursorGrowth/`), refreshed
-  hooks, verify gates, and templates. PlanRun continues to ship the same DSH bundle; this
-  bump aligns the in-repo Super Cursor SOP with the current mother template.
+- **Growth pack layout synced from the mother repo** — harness pack layout, growth coordinates
+  moved to `.growing/` (installer migrates the legacy early-growth directory), refreshed hooks,
+  verify gates, and templates. PlanRun continues to ship the same DSH bundle; this bump aligns
+  the in-repo SOP with the current mother template.
 
 ### Added
 
@@ -199,7 +205,7 @@
   returned a steer on **every** `agent/turn-stopping` — and every steer starts another turn.
   The session therefore looped endlessly, first on "sprint complete — verify, archive,
   reconcile plan", then, once `loopCount` reached `MAX_LOOPS`, on "MAX_LOOPS=… Review plan and
-  continue manually" with no way out. `.cursor/hooks/run-stop.sh` guards exactly this with
+  continue manually" with no way out. The prototype pack's `run-stop.sh` hook guards exactly this with
   `plan_autonomous_chain_idle`, placed **before** the MAX_LOOPS branch ("避免收尾后反复
   followup"); the TS hook never had that guard, and `PlanSnapshot` had no `SPRINT_STATUS`
   field to test. `run-stop` now returns `undefined` for `closed` + zero pending, ahead of the
@@ -281,7 +287,7 @@
   point at the published docs site, at the in-project `.dsh/growth/...` path, or describe the
   target inline. A dangling `**plan**` skill name (renamed to `sprint-plan`), the retired
   `session-start` hook name, two citations of a non-existent `docs/library-index.md`, a
-  `.cursorGrowth` literal in a bundled Python script, and a plan template that hardcoded
+  legacy growth-path literal in a bundled Python script, and a plan template that hardcoded
   `pnpm run verify` for arbitrary projects are fixed with it.
 - **`plan` parsing drifted between the two implementations** — the shell walk of the
   `**执行顺序**` line skipped the `SPIKE-`/`DOC-`/`REV-` filter the TypeScript parser applies,
@@ -408,10 +414,10 @@
 - **`cordis.patch.yml` kept an obsolete preset-root comment** — it still described registering
   `$DSH_HOME/.agent-presets` through a `roots:` config that no longer exists; replaced with the
   `presets.patch.yml` note.
-- **Super Cursor links were machine-local** — `README.md`, `README.zh.md` and
-  `docs/en/mapping-from-super-cursor.md` linked `../cursor-ai`, a sibling checkout that only
-  exists on the author's machine. Now the GitHub URL.
-- **`.cursor/skills/scaffold/catalog.md` shipped merge-conflict markers** — resolved to the true
+- **Mother-repo links were machine-local** — `README.md`, `README.zh.md` and the
+  mapping doc linked a sibling checkout that only exists on the author's machine. Now the
+  GitHub URL.
+- **The bundled `scaffold` catalog shipped merge-conflict markers** — resolved to the true
   state: 7 stacks plus the optional `apply-bundle user-manual` · `test-report` bundles.
 
 ### Added
@@ -420,7 +426,7 @@
   link must resolve and must not escape the repository
 - **Retired-surface guard** in `verify-planrun.sh` — fails when a bundled skill references
   `install-planrun.sh --preset`, `.agent-presets` or `agent/session-start`; it scans every
-  bundled markdown file, including `master/routes.md`, which the Cursor-token loop skips
+  bundled markdown file, including `master/routes.md`, which the legacy-token loop skips
 
 ## [1.7.1] - 2026-09-29
 
@@ -474,7 +480,7 @@
 - **Skill-conflict guard** in `verify-planrun.sh` — fails when a bundled skill name matches an
   official DSH skill (`dsh-badge` · `office-*` · `cordis-*`) or command (`plan` · `compact` ·
   `goal` · `feedback`), or when frontmatter `name` drifts from its directory
-- **`docs/en/install.md`** · **`docs/zh/install.md`** — platform-neutral install guide (npm · source · Super Cursor paths)
+- **`docs/en/install.md`** · **`docs/zh/install.md`** — platform-neutral install guide (npm · source · early-prototype IDE paths)
 - **`scripts/verify-docs-paths.sh`** — docs must not contain machine-specific paths
 
 ### Changed
@@ -483,9 +489,9 @@
 - **VitePress i18n** — `en/` · `zh/` 镜像同路径页面；顶栏语言切换保持当前页
 - **Docs 目录重构** — `docs/{en,zh}/` 双语分目录；旧路径由 `docs/_redirects/` 承接
 - **README** · **README.zh** · **subagents.md** · **quickstart** · **install.md** ·
-  **publish.md** · **mapping-from-super-cursor.md** — preset install is now "install the
+  **publish.md** · the mapping doc — preset install is now "install the
   bundle", not "copy a directory"; bundle manifest documented as an ordered `patch` list
-- **README** · **quickstart** — who fits / prerequisites / DSH vs Cursor table; links to install.md
+- **README** · **quickstart** — who fits / prerequisites / DSH vs the early prototype table; links to install.md
 - **dogfood.md** — bundled skills count 28
 
 ## [1.6.1] - 2026-09-08
@@ -511,7 +517,7 @@
 
 - `install-planrun.sh --preset` copies all `presets/planrun*` directories
 - Skills **review** · **release** · **run** · **sprint-plan** · **master/routes** — delegation spawn examples
-- `docs/mapping-from-super-cursor.md` — agents row → **keep** (v1.6)
+- the mapping doc — agents row → **keep** (v1.6)
 - `verify-planrun.sh` — preset + agents structure checks
 
 ## [1.5.0] - 2026-09-08
@@ -542,7 +548,7 @@
 - `master/routes.md` — §人格·呼叫 + 7 new routes; **27** bundled skills
 - `docs/discipline.md` — §Persona（voice only · verify 不糊弄）
 - `install-planrun.sh` — seeds `session/`; `ensureGrowth` copies persona templates
-- README · `docs/mapping-from-super-cursor.md` — personas **keep** · **v1.4**
+- README · the mapping doc — personas **keep** · **v1.4**
 
 ## [1.3.0] - 2026-09-08
 
@@ -556,7 +562,7 @@
 - `master/routes.md` — routes for manual · report · mcp · study; **20** bundled skills
 - `verify-planrun.sh` · `verify-dogfood.sh` — expect **20** skills
 - Removed「v0.2+ defer」footnotes from **learn** · **long** · **test** · **delivery**
-- README · `docs/mapping-from-super-cursor.md` — **v1.3** · 20-skill inventory
+- README · the mapping doc — **v1.3** · 20-skill inventory
 
 ## [1.2.0] - 2026-09-08
 
@@ -576,7 +582,7 @@
 ### Added
 
 - **`@planrun/workflow`** Cordis plugin — DSH hooks parity for **growth-init** · **run-start** · **run-stop**
-- `docs/workflow-hooks-map.md` — Super Cursor `hooks.json` → DSH extension point mapping
+- `docs/workflow-hooks-map.md` — early-prototype `hooks.json` → DSH extension point mapping
 - `bundle-planrun` mounts `@planrun/workflow` alongside `@planrun/skill-provider`
 
 ### Changed
@@ -609,10 +615,10 @@
 
 - `master/routes.md` — batch-3 routes (`security` · `api` · `refactor` · `perf`)
 - `sprint-plan` · `run` skills — `pnpm run gate-check` as hard gate; AUTONOMOUS + `next-task` alignment
-- `templates/growth/plan.md` — full HTML metadata block + Super Cursor–compatible TASK table
+- `templates/growth/plan.md` — full HTML metadata block + early-prototype–compatible TASK table
 - `verify-planrun.sh` — guard script and npm script checks
 - `master/routes.md` — full v0.2 route table
-- `docs/mapping-from-super-cursor.md` · `docs/naming.md` · `README.md` · `quickstart.zh.md` — 16 skill inventory
+- the mapping doc · `docs/naming.md` · `README.md` · `quickstart.zh.md` — 16 skill inventory
 - PlanRun naming polish (`sprint-09-followup`): comparison tables use **PlanRun**; `quickstart.md` cordis id `planrun-skills`; README roadmap **v1.1** for `@planrun/workflow`; bundled skill copy aligned
 
 ### Fixed
