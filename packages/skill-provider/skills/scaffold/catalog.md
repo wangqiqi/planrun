@@ -1,8 +1,6 @@
 # Scaffold catalog (planrun)
 
-**Contributor note**: stack templates and `scaffold.sh` live in the **Super Cursor mother repo** at `.cursor/templates/scaffold/` and `.cursor/bin/scaffold.sh` (separate checkout — not part of the planrun repo). They are **not** shipped inside `@planrun/skill-provider` npm files.
-
-Source manifest: Super Cursor mother checkout → `.cursor/templates/scaffold/manifest.json` · tier: **standard+** (lint/test/verify/README + CI + `.env.example`)
+**Conventions only**: there is no bundled template directory — at apply time the agent hand-writes the skeleton files from the conventions below. tier: **standard+** (lint/test/verify/README + CI + `.env.example`).
 
 | id | category | tests | loop |
 |----|----------|-------|------|
@@ -14,17 +12,17 @@ Source manifest: Super Cursor mother checkout → `.cursor/templates/scaffold/ma
 | `python-fastapi` | backend | unit+integration · pytest | same |
 | `cpp-cmake` | systems | GoogleTest · `tests/` | same |
 
-## Skill vs templates vs rules
+## Skill vs conventions
 
-| kind | path (mother repo) | role |
-|------|-------------------|------|
-| **skill** | `packages/skill-provider/skills/scaffold/SKILL.md` | detect → `ask_user_question` → dry-run → apply |
-| **templates** | `.cursor/templates/scaffold/<id>/` | project skeleton files |
-| **rules** | `.cursor/rules/tech/*.mdc` | post-scaffold coding SOP (Cursor mother repo only) |
+| kind | location | role |
+|------|----------|------|
+| **skill** | `packages/skill-provider/skills/scaffold/SKILL.md` | detect → `ask_user_question` → preview → apply |
+| **conventions** | the table above | stack skeleton · tests · verify loop, hand-written at apply time |
+| **rules** | `.growing/learn/dev-conventions.md` (per project) | post-scaffold coding SOP, owned by **`learn`** |
 
 ## post_apply
 
-After apply, run manifest `post_apply`, then `./scripts/verify.sh`.
+After apply, run the `post_apply` steps for the stack, then `./scripts/verify.sh`.
 
 | id | key steps |
 |----|-----------|
@@ -34,14 +32,14 @@ After apply, run manifest `post_apply`, then `./scripts/verify.sh`.
 | python-fastapi | venv → `pip install -e '.[dev]'` → verify |
 | cpp-cmake | verify (cmake build + ctest) |
 
-## Pure DSH projects (no `.cursor/`)
+## Standalone projects
 
 When the target has only `.growing/` and harness skills:
 
 1. Use **`install-planrun.sh --here`** for growth seeds
-2. For greenfield app stacks, either work from a **Super Cursor mother checkout** (`$SUPER_CURSOR_HOME/.cursor/bin/scaffold.sh`) or hand-roll README + verify per stack conventions
-3. Do **not** assume `scaffold.sh` exists in the target repo
+2. For greenfield app stacks, hand-write the standard+ layout per the conventions above (README + verify entrypoint first)
+3. Do **not** assume any scaffold CLI or template directory exists in the target repo
 
 ## Extension
 
-Unlisted stacks (Spring Boot, Django, …): after `ask_user_question`, hand-write standard+ layout or contribute a new template id to the mother repo.
+Unlisted stacks (Spring Boot, Django, …): after `ask_user_question`, hand-write the standard+ layout or add a new stack row (id · category · tests · loop) to this catalog.

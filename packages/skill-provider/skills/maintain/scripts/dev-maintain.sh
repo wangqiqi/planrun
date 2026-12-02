@@ -124,7 +124,6 @@ is_protected_path() {
 is_critical_user_data() {
     local target
     target=$(readlink -f "$1" 2>/dev/null || echo "$1")
-    [[ "$target" == "$HOME/.config/Cursor"* ]] && return 0
     [[ "$target" == *"/state.vscdb"* ]] && return 0
     return 1
 }
@@ -363,7 +362,6 @@ diagnose_system() {
     user_caches=(
         "~/.cache"
         "~/.ccache"
-        "~/.cursor"
         "~/.npm"
         "~/.cache/pip"
         "~/.cache/mamba"
@@ -750,15 +748,6 @@ clean_system() {
         if [[ "$CLEAN_IDE_DEEP" == "true" ]]; then
             log "深度清理 IDE 缓存..."
 
-            # Cursor 缓存 - 更激进地清理整个目录
-            if [ -d "$HOME/.cursor" ]; then
-                pre=$(dir_bytes "$HOME/.cursor")
-                rm -rf "$HOME/.cursor/cache" "$HOME/.cursor/logs" 2>/dev/null || true
-                find "$HOME/.cursor" -name "*.log" -mtime +7 -delete 2>/dev/null || true
-                post=$(dir_bytes "$HOME/.cursor")
-                report_freed "$pre" "$post" "Cursor 缓存"
-            fi
-
             # VS Code 缓存
             VSCODE_CONFIG="$HOME/.config/Code"
             if [ -d "$VSCODE_CONFIG" ]; then
@@ -888,7 +877,7 @@ clean_system() {
             info "[需确认] 将清理 ~/depends 中 30 天前的安装包"
         fi
         if [[ "$CLEAN_IDE_DEEP" == "true" ]]; then
-            info "[默认] 将清理 IDE 缓存（Cursor/VS Code 扩展缓存）"
+            info "[默认] 将清理 IDE 缓存（VS Code 扩展缓存）"
         fi
         if [[ "$CLEAN_AI_CACHE" == "true" ]]; then
             info "[默认] 将清理 Tracker/Netron/VLC 等小缓存"

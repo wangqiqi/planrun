@@ -16,7 +16,7 @@ Code Statistics Visualization Script
   - 非 git_only 时：全目录 rglob，再排除子模块与排除目录下的文件所在目录。
 
 • 排除了哪些目录：
-  - 默认排除：DEFAULT_EXCLUDE_DIRS（.git, .cursor, 3rdparty, __pycache__, node_modules, venv 等）。
+  - 默认排除：DEFAULT_EXCLUDE_DIRS（.git, .vscode, 3rdparty, __pycache__, node_modules, venv 等）。
   - 始终排除：所有 git 子模块路径（如 3rdparty/Eigen）。
   - 可通过 --exclude-dir 追加，或 --no-default-excludes 仅用 --exclude-dir。
 
@@ -919,7 +919,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 # 默认排除的目录（仅影响「目录过滤」与统计，可与 --exclude-dir 叠加）
 DEFAULT_EXCLUDE_DIRS = frozenset({
-    '.git', '.cursor', '.dsh', '.github', '3rdparty',
+    '.git', '.vscode', '.dsh', '.github', '3rdparty',
     '__pycache__', 'node_modules', 'dist', 'build', '.pytest_cache',
     '.mypy_cache', 'logs', 'uploads', 'temp', 'tmp', '.coverage',
     'htmlcov', '.tox', '.venv', 'venv', 'env', 'ENV', '.idea', 'idea'

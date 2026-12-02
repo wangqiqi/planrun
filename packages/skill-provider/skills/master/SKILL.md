@@ -36,7 +36,7 @@ Canonical route table: [routes.md](routes.md)
 
 | Intent | Skill | Notes |
 |---|---|---|
-| New / empty project | **`scaffold`** | Mother-repo CLI; see skill |
+| New / empty project | **`scaffold`** | Hand-written skeleton; see skill |
 | Sprint / multi-task planning | **`sprint-plan`** | Not DSH `/plan` plan mode |
 | Multi-Sprint Epic | **`long`** | Epic → Sprint chains |
 | Continue implementation | **`run`** | Requires plan mirror ACTIVE row |

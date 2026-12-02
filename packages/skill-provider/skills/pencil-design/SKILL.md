@@ -18,7 +18,7 @@ user-invocable: true
 | 能力 | 入口 |
 |------|------|
 | **本 skill** | CLI headless 生成/迭代设计、`pencil --prompt ...` |
-| **Pencil MCP**（Cursor 插件） | 已打开的 `.pen` 文件内编辑、节点操作、截图校验 |
+| **Pencil MCP** | 已打开的 `.pen` 文件内编辑、节点操作、截图校验 |
 
 ## Setup
 

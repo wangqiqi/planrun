@@ -92,6 +92,6 @@ Project verify must pass before marking Sprint ✅ (v1.1: `@planrun/workflow` gu
 - silent new TASK/Sprint mid-run
 - infinite task-tree generation
 
-## Acceptance (mother repo)
+## Acceptance (planrun repo)
 
 When changing `skills/long/` in planrun: `pnpm run verify` green; Epic complete → `long-state.status: completed` · no Active block in plan mirror.

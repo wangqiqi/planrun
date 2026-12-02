@@ -1,17 +1,10 @@
 # user-manual · scaffold bundle
 
-**用这个**：新项目用 **scaffold** 附加 `user-manual` bundle 生成 Manual Contract 与脚本骨架。**不是那个**：存量项目手写 — 复制 `templates/manual-contract.example.yaml` 或加载 **`user-manual`** 从 IA/E2E 提取。
+**用这个**：新项目用 **scaffold** 附加 `user-manual` bundle 生成 Manual Contract 与脚本骨架。**不是那个**：存量项目加载 **`user-manual`** 从 IA/E2E 提取。
 
 ## 命令
 
-Super Cursor 母版（若已安装）：
-
-```bash
-./.cursor/bin/scaffold.sh apply-bundle user-manual --dry-run
-./.cursor/bin/scaffold.sh apply-bundle user-manual --stack react-vite-ts
-```
-
-PlanRun bundled **scaffold** skill：按 `catalog.md` 手写标准布局，或从母版复制 bundle 文件到目标项目。
+PlanRun bundled **scaffold** skill：按 `catalog.md` 手写标准布局（下表）。
 
 | 层 | 内容 | 何时复制 |
 |----|------|----------|
@@ -24,5 +17,3 @@ PlanRun bundled **scaffold** skill：按 `catalog.md` 手写标准布局，或�
 2. Web 栈：`npm i -D @playwright/test` · 加 `test:e2e:manual` script
 3. 实现 UI 后：`MANUAL_WALKTHROUGH_ENABLED=1` regen
 4. 详 SOP → 本 skill 其余 `reference/` · `design/user-manual/README.md`（bundle 内）
-
-Manifest：`templates/scaffold/manifest.json` → `bundles[]` · `user-manual`。

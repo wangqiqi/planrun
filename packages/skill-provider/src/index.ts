@@ -34,7 +34,7 @@ export const name = 'planrun-skill-provider'
 /** Registers on the skill registry. */
 export const inject = ['skills']
 
-/** Register bundled Super Cursor–adapted skills on `ctx.skills`. */
+/** Register bundled skills on `ctx.skills`. */
 export function apply(ctx: Context): void {
   ctx.skills.registerProvider(() => provider)
 }

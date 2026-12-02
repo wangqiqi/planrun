@@ -43,7 +43,7 @@
 
 ## DSH-specific notes
 
-| Super Cursor | PlanRun |
+| Topic | PlanRun |
 |---|---|
 | `/plan` slash | DSH **`/plan`** = plan mode (single-task design). Multi-task Sprint → **`sprint-plan`** skill |
 | `.growing/plan.md` | Human plan mirror; session todos parallel in DSH |

@@ -22,7 +22,7 @@ const provider = {
 export const name = 'planrun-skill-provider';
 /** Registers on the skill registry. */
 export const inject = ['skills'];
-/** Register bundled Super Cursor–adapted skills on `ctx.skills`. */
+/** Register bundled skills on `ctx.skills`. */
 export function apply(ctx) {
     ctx.skills.registerProvider(() => provider);
 }

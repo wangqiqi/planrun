@@ -85,5 +85,3 @@
 Done when 是否闭合 · 后续回归对照哪几节 · 差异阈值（如 perf >20% 复评）
 
 ---
-
-大纲副本 → Super Cursor 母版 `templates/test-report-outline.md`（独立仓库，不在本 checkout）

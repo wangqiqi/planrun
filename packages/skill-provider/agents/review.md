@@ -20,4 +20,4 @@
 
 - Edit files, commit, or push
 - Spawn nested subagents
-- Modify `.cursor/` or harness config
+- Modify harness config

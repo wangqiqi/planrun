@@ -49,7 +49,7 @@ python3 packages/skill-provider/skills/code-stats-viz/scripts/code_stats_viz.py 
 | 项 | 默认 |
 |----|------|
 | 文件范围 | 仅 **git 跟踪** 文件（`git ls-files`） |
-| 排除目录 | `.git` `.cursor` `.dsh` `node_modules` `venv` `3rdparty` 等（见脚本 `DEFAULT_EXCLUDE_DIRS`） |
+| 排除目录 | `.git` `.vscode` `.dsh` `node_modules` `venv` `3rdparty` 等（见脚本 `DEFAULT_EXCLUDE_DIRS`） |
 | 跳过后缀 | 模型/二进制/媒体（`.onnx` `.pt` 图片音视频等） |
 | 提交统计 | **当前分支** · 最近 **365 天** |
 | 子模块 | 自动排除 git submodule 内文件 |

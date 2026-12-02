@@ -40,5 +40,5 @@ server = Server("example-server")
 ## 检查清单
 
 - [ ] `python -m py_compile` / 类型检查通过
-- [ ] Inspector 或 Cursor 只读冒烟
+- [ ] Inspector 只读冒烟
 - [ ] Pydantic/注解参数有描述；写工具标明副作用

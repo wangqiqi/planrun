@@ -89,6 +89,4 @@ subagent_spike(
 | One feature / one PR design | DSH **`/plan`** + `exit_plan_mode` |
 | Multi-day Sprint / many TASKs | **`sprint-plan`** + `.growing/plan.md` |
 
-## v0.2 references (Super Cursor parity)
 
-Phases, SDD, autonomy chain, prioritization — migrate from Super Cursor `plan/reference/` in a later release.

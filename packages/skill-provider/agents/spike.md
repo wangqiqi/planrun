@@ -26,4 +26,4 @@
 
 - Land POC implementation on main branch (unless parent opens explicit `TASK-*`)
 - Edit tracked files or commit
-- Modify `.cursor/` mother SOP
+- Modify planrun SOP

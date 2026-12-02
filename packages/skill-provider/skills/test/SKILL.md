@@ -79,7 +79,7 @@ split FE/BE? → start both servers (project compose script) → E2E against FE 
 2. screenshot or list locators
 3. interact with discovered selectors
 
-Mother-repo examples: `$SUPER_CURSOR_HOME/.cursor/skills/test/scripts/` (Super Cursor mother checkout · separate repo). Install Playwright in **target project**, not via skill-provider package.
+Install Playwright in the **target project**, not via the skill-provider package.
 
 With **`debug`**: capture console on UI failures; networkidle before assertions.
 

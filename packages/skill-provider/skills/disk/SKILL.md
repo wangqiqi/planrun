@@ -67,7 +67,7 @@ git status   # .growing/ 不应出现在待提交列表
 |------|----------|
 | 根分区 | `disk.root` |
 | Home | `home.cache` · `home.downloads` · `home.config` … |
-| IDE | `ide.cursor` · `ide.cursor_state` · `ide.vscode` |
+| IDE | `ide.vscode` |
 | 当前项目 | `pkg.build` · `pkg.node_modules` · `pkg.target`（相对 `--project-dir`） |
 
 对比时按 **变动绝对值** 排序。可在 `.growing/disk-paths.json` 增删路径，**勿写入个人信息**。

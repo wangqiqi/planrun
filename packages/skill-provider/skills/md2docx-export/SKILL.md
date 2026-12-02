@@ -55,7 +55,7 @@ MCP server 在 **mddocx 包**内发布（`pip install "mddocx[mcp]"`）。配置
 | 结构化转换（单文件 / 文本 / 批量） | **mddocx MCP** |
 | 兜底 / 无 MCP | **CLI**（下节） |
 
-MCP 未配置时：告知用户安装 `mddocx[mcp]` 并注册 Cursor MCP；勿静默改用 WebUI。
+MCP 未配置时：告知用户安装 `mddocx[mcp]` 并在 DSH 中注册该 MCP；勿静默改用 WebUI。
 
 ## CLI（兜底）
 

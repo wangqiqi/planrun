@@ -70,4 +70,3 @@
 | <术语> | <定义> |
 ```
 
-完整大纲见 Super Cursor 母版 `templates/user-manual-outline.md`（独立仓库，不在本 checkout）。

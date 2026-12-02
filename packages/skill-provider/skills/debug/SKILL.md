@@ -81,4 +81,4 @@ Propose **`learn`** §ERRORS for repeated agent mistakes; don't auto-edit bundle
 
 Harness example: `cd deepseek-harness && pnpm run test` (focused package/test file).
 
-Mother-repo Playwright helpers live under the Super Cursor mother checkout `.cursor/skills/test/scripts/` (separate repo — **not** bundled in npm).
+Playwright helpers are **not** bundled in the npm package — install Playwright in the **target project**.

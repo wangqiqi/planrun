@@ -79,6 +79,4 @@ verify:      # L1/L2 验收
 | `reader_test` | string? | Reader Test 清单路径或 `reference/reader-test.md` |
 | `anchors` | string[]? | L1 grep 关键词（项目填，母版不写） |
 
-## 示例
 
-见 Super Cursor 母版 `templates/manual-contract.example.yaml`（独立仓库，不在本 checkout）。

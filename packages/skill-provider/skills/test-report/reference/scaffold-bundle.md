@@ -1,17 +1,10 @@
 # test-report · scaffold bundle
 
-**用这个**：新项目用 **scaffold** 附加 `test-report` bundle 生成 Report Contract 与采集/验收脚本骨架。**不是那个**：存量项目手写 — 复制 `templates/test-report-contract.example.yaml` 或加载 **`test-report`** 从既有 verify 日志汇总。
+**用这个**：新项目用 **scaffold** 附加 `test-report` bundle 生成 Report Contract 与采集/验收脚本骨架。**不是那个**：存量项目加载 **`test-report`** 从既有 verify 日志汇总。
 
 ## 命令
 
-Super Cursor 母版（若已安装）：
-
-```bash
-./.cursor/bin/scaffold.sh apply-bundle test-report --dry-run
-./.cursor/bin/scaffold.sh apply-bundle test-report --stack go-api
-```
-
-PlanRun bundled **scaffold** skill：按 `catalog.md` 手写标准布局，或从母版复制 bundle 文件到目标项目。
+PlanRun bundled **scaffold** skill：按 `catalog.md` 手写标准布局（下表）。
 
 | 层 | 内容 | 何时复制 |
 |----|------|----------|
@@ -24,5 +17,3 @@ PlanRun bundled **scaffold** skill：按 `catalog.md` 手写标准布局，或�
 3. Sprint 收尾或发版：`bash scripts/docs/collect_test_report.sh` → **`test-report`** full 或 from-logs
 4. L1：`bash scripts/verify/docs/verify_test_report.sh`
 5. 详 SOP → 本 skill 其余 `reference/` · `design/test-report/README.md`（bundle 内）
-
-Manifest：`templates/scaffold/manifest.json` → `bundles[]` · `test-report`。

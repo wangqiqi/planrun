@@ -44,26 +44,6 @@
       "label": "Downloads"
     },
     {
-      "key": "ide.cursor",
-      "path": "~/.cursor",
-      "label": ".cursor"
-    },
-    {
-      "key": "ide.cursor_config",
-      "path": "~/.config/Cursor",
-      "label": ".config/Cursor"
-    },
-    {
-      "key": "ide.cursor_state",
-      "path": "~/.config/Cursor/User/globalStorage/state.vscdb",
-      "label": "Cursor state DB"
-    },
-    {
-      "key": "ide.cursor_state_backup",
-      "path": "~/.config/Cursor/User/globalStorage/state.vscdb.backup",
-      "label": "Cursor state backup"
-    },
-    {
       "key": "ide.vscode",
       "path": "~/.config/Code",
       "label": ".config/Code"
