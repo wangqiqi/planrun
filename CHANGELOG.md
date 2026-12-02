@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.11.0] - 2026-12-02
+
+### Changed
+
+- **Early-prototype references scrubbed repo-wide** — planrun is standalone DSH-native and no
+  longer mentions the early IDE prototype: docs, bundled skills, and this changelog's
+  historical entries are reworded; the verify guard's forbidden-token scan drops the legacy
+  growth-path token (the `AskQuestion` / `runner.sh` retirement bans stay).
+
+### Removed
+
+- **Legacy early-growth fallbacks and auto-migration** — the earliest untracked growth stub is
+  no longer detected, read, or migrated by `install-planrun.sh`, the runtime growth-path
+  resolver, the guard's plan candidate list, or doctor/manifest; projects still carrying it
+  move it to `.growing/` by hand. `doctor`'s leftover check reports only `.dsh/` remnants.
+
 ## [1.10.3] - 2026-12-02
 
 ### Changed
@@ -15,13 +31,6 @@
   `cordis.base.patch.yml`; `scripts/gen-presets.mjs` writes both merged files and
   `--check` guards staleness. `verify-planrun.sh` now fails on a stale
   `presets.patch.yml` and on a `dsh.bundle.patch` that regresses to an array.
-- **Early-prototype references scrubbed repo-wide** — planrun is standalone DSH-native and no
-  longer mentions the early IDE prototype: its legacy growth-path fallback is gone from
-  `install-planrun.sh`, the guard's plan candidate list, doctor/manifest, the runtime growth
-  path resolver, and the verify guard's forbidden-token scan; docs, bundled skills, and this
-  changelog's historical entries are reworded. Projects still carrying the earliest untracked
-  growth stub now move it to `.growing/` by hand; `doctor`'s leftover check reports only
-  `.dsh/` remnants.
 
 ## [1.10.2] - 2026-11-27
 

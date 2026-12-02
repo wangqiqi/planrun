@@ -1,7 +1,7 @@
 {
   "name": "planrun",
   "private": true,
-  "version": "1.10.3",
+  "version": "1.11.0",
   "description": "PlanRun — DSH-native agent workflow SOP (plan-run-verify) for DeepSeek Harness",
   "homepage": "https://znza.top/planrun/",
   "type": "module",

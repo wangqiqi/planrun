@@ -9,7 +9,7 @@ declarations (merged into `packages/bundle-planrun/cordis.patch.yml` by
 `scripts/gen-presets.mjs`), so installing the bundle is all it takes:
 
 ```sh
-dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # current release: #v1.10.3
+dsh plugin --profile web add "github:wangqiqi/planrun#<tag>"   # current release: #v1.11.0
 
 # npm (not published yet):
 dsh plugin --profile web add @planrun/bundle
