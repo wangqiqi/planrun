@@ -539,6 +539,61 @@ EOF
   else
     fail "已闭合零行处理错误：rc=${rc} out=${out}"
   fi
+
+  # 8) 验收列自引用 guard（sais forkbomb 2026-11-13：验收列 eval 了 runner
+  # 自己的 task-verify，24 分钟 5511+ 进程）—— plan-check 写时拦，
+  # task-verify eval 前双保险。
+  local ref="$TMP/harden-ref.md"
+  cat >"$ref" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H4 -->
+<!-- SPRINT_STATUS: active -->
+<!-- ACTIVE: TASK-001 -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | doc | P0 | 🔧 | `bash scripts/dsh-guard.sh task-verify` 通过 | docs/x.md |
+EOF
+  out="$(DSH_GROWTH_PLAN="$ref" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"自引用"* ]]; then
+    pass "验收列自引用 guard → plan-check FAIL（写时拦 forkbomb）"
+  else
+    fail "自引用未拦：rc=${rc} out=${out}"
+  fi
+  out="$(DSH_GROWTH_PLAN="$ref" DSH_GUARD_RETRO_GATE=false "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"自引用"* ]]; then
+    pass "task-verify 也当场拦自引用（eval 前双保险）"
+  else
+    fail "task-verify 自引用未拦：rc=${rc} out=${out}"
+  fi
+
+  # 9) 验收列混写自然语言尾巴（DLTM TASK-1005/1006 双次复发）→ WARN 收敛；
+  # 纯命令行不误伤。
+  local mix="$TMP/harden-mix.md"
+  cat >"$mix" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H5 -->
+<!-- SPRINT_STATUS: active -->
+<!-- ACTIVE: TASK-001 -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | mix | P0 | 🔧 | `bash -c "exit 0"` 通过即可 | x |
+| TASK-002 | pure | P0 | ⬜ | `bash -c "exit 0"` | y |
+
+**执行顺序**: `TASK-001` → `TASK-002`
+EOF
+  out="$(DSH_GROWTH_PLAN="$mix" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  # 精确盯混写那一行：点名的必须是混写行 TASK-001，纯命令行 TASK-002 不得被误伤。
+  local mix_line
+  mix_line="$(printf '%s\n' "$out" | grep '混写自然语言' || true)"
+  if [[ "$rc" -eq 0 && "$mix_line" == *"TASK-001"* && "$mix_line" != *"TASK-002"* ]]; then
+    pass "验收列混写 → WARN 点名混写行 TASK-001，纯命令行 TASK-002 放行"
+  else
+    fail "混写 WARN 不符：rc=${rc} 混写行=${mix_line:-无} 全文=$out"
+  fi
 }
 
 doctor_project() { # doctor_project <name> — fresh temp project with a real install
@@ -1351,9 +1406,10 @@ EOF
   git -C "$dir" add .gitignore lib.js
   git -C "$dir" -c user.name=fixture -c user.email=fixture@planrun.local commit -qm baseline
 
-  # helper: read the .hash field out of a written stamp (validates JSON shape).
+  # helper: read the .hash field out of a written stamp (validates JSON shape,
+  # including the `root` field added by the DLTM worktree fix).
   stamp_hash() {
-    node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(!j.head||!j.hash||!j.at||!j.task){console.error("BADSTAMP");process.exit(2)};process.stdout.write(j.hash)' "$1" 2>/dev/null
+    node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(!j.head||!j.hash||!j.at||!j.task||!j.root){console.error("BADSTAMP");process.exit(2)};process.stdout.write(j.hash)' "$1" 2>/dev/null
   }
   fp() { run_guard "$plan" fingerprint; printf '%s' "$OUT"; }
 
@@ -1371,7 +1427,7 @@ EOF
   run_guard "$plan" verify-stamp
   node_stamp="$(stamp_hash "$stamp")"
   if [[ "$RC" -eq 0 && -f "$stamp" && "$node_stamp" == "$h0" ]]; then
-    pass "verify-stamp: 手写印记 → hash == 当前指纹（四字段齐全）"
+    pass "verify-stamp: 手写印记 → hash == 当前指纹（五字段齐全 · 含 root）"
   else
     fail "verify-stamp: 手写印记失败（rc=${RC} · stamp=${node_stamp:-无} · fp=${h0}）：$OUT"
   fi

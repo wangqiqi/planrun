@@ -245,6 +245,33 @@ plan_check() {
       fails=$((fails + 1))
     fi
   fi
+  # Acceptance self-reference scan (sais forkbomb 2026-11-13): any TASK row
+  # whose acceptance cell eval's the guard itself is infinite recursion —
+  # FAIL at write time, not at verify time.
+  local selfref_rows
+  selfref_rows="$(awk -F'|' '
+    $2 ~ /^[ *]*[A-Z]+-[0-9]+[*]* *$/ && $6 ~ /(dsh-guard|runner)\.sh[[:space:]]+(task-verify|verify)/ {
+      gsub(/[ *]/, "", $2); printf "%s ", $2
+    }' "$PLAN" 2>/dev/null || true)"
+  if [[ -n "${selfref_rows// /}" ]]; then
+    echo "FAIL: 验收列自引用 guard（行：${selfref_rows}）—— 无限 fork 递归（forkbomb 事故 2026-11-13）"
+    echo "      验收列写任务自身的断言链；guard 自引用（task-verify/verify）一律禁止"
+    fails=$((fails + 1))
+  fi
+  # Acceptance mixed-write lint (DLTM TASK-1005/1006, twice in one repo): a
+  # command with a natural-language tail falls through to the heuristic
+  # fallback and drags in close-out-scope debt. Pure descriptive acceptance is
+  # the legitimate manual path and stays untouched. CJK = 3-byte UTF-8 lead
+  # bytes, matched under LC_ALL=C so it is locale-independent.
+  local mixed_rows
+  mixed_rows="$(LC_ALL=C awk -F'|' '
+    $2 ~ /^[ *]*[A-Z]+-[0-9]+[*]* *$/ && $6 ~ /`/ && $6 ~ /[\344-\351][\200-\277][\200-\277]/ {
+      gsub(/[ *]/, "", $2); printf "%s ", $2
+    }' "$PLAN" 2>/dev/null || true)"
+  if [[ -n "${mixed_rows// /}" ]]; then
+    echo "WARN: 验收列命令混写自然语言（行：${mixed_rows}）—— 收敛为单一可执行链；纯描述性验收（手动路径）不受此限"
+    issues=$((issues + 1))
+  fi
   if plan_sprint_appears_closed; then
     local unchecked pending_tasks
     unchecked="$(plan_done_when_unchecked)"
@@ -545,6 +572,14 @@ task_verify() {
   echo "落点: ${loc}"
 
   acc_cmd="$(strip_backticks "$acc")"
+  # Acceptance self-reference guard (sais 2026-11-13 forkbomb: an acceptance
+  # cell eval'ing the runner's own task-verify spawned 5511+ processes in 24
+  # minutes). The guard must never be its own acceptance — fail before eval.
+  if [[ "$acc_cmd" =~ (dsh-guard|runner)\.sh[[:space:]]+(task-verify|verify) ]]; then
+    echo "FAIL: 验收列自引用 guard（${acc_cmd}）—— 无限 fork 递归（forkbomb 事故）" >&2
+    echo "      验收列写任务自身的断言链；guard 自引用（task-verify/verify）一律禁止" >&2
+    return 1
+  fi
   if [[ "$acc_cmd" =~ ^(\./|cd |npm |pnpm |npx |pytest |grep |cargo |go test|make |bash ) ]]; then
     # `|| rc=$?` captures the acceptance rc without tripping `set -e` (a bare
     # failing statement would abort the whole script, and `if ! cmd; return $?`
@@ -727,8 +762,12 @@ write_verify_stamp() {
   fi
   head="$(git -C "$git_root" rev-parse HEAD 2>/dev/null || echo unknown)"
   tmp="$growth_dir/.verify-stamp.tmp.$$"
-  printf '{"head":"%s","hash":"%s","at":"%s","task":"%s"}\n' \
-    "$head" "$hash" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$id" >"$tmp" \
+  # `root` records the git root the fingerprint was computed against. The TS
+  # turn guard reads it to detect cross-worktree stamps (DLTM
+  # TASK-1004-guard-mismatch): a stamp from one tree must never nag about
+  # another tree's files. Legacy stamps without root stay tolerated.
+  printf '{"head":"%s","hash":"%s","at":"%s","task":"%s","root":"%s"}\n' \
+    "$head" "$hash" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$id" "$git_root" >"$tmp" \
     && mv "$tmp" "$growth_dir/.verify-stamp"
   echo "OK: verify 印记已写入（${growth_dir##*/}/.verify-stamp · ${id}）"
 }

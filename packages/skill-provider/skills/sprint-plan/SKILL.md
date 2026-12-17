@@ -64,6 +64,19 @@ See [Workflow guard](https://znza.top/planrun/en/workflow-guard). These `pnpm ru
 
 Replace `<project verify command>` with your project's own verify command.
 
+**Acceptance-cell discipline** (learned from sibling projects' incident ledgers):
+
+- **One executable chain per cell** — a natural-language tail makes the guard fall
+  through to the heuristic fallback and drag in close-out-scope debt (DLTM: twice
+  in one repo). Pure descriptive cells are the manual path — write them on purpose,
+  never command + prose mixed.
+- **Never reference the guard itself** — an acceptance cell invoking
+  `dsh-guard.sh task-verify/verify` is infinite recursion (sais forkbomb: 5511+
+  processes in 24 minutes). `plan-check` FAILs it at write time; doc-type tasks use
+  grep assertion chains or a deliberate descriptive cell.
+- **Cover every gate surface the close-out verify checks** (tests / format / docs) —
+  a task green on tests only and red at close-out is the DLTM TASK-1005 accident.
+
 **执行顺序**: `TASK-001` → `TASK-002`
 
 Status values: `⬜` · `🔧` · `✅` (or `ACTIVE`/`TODO`/`DONE` in simplified tables)

@@ -63,6 +63,11 @@ export interface VerifyStamp {
   hash: string
   at: string
   task: string
+  /**
+   * Git root the fingerprint was computed against (dsh-guard writes it since
+   * the DLTM worktree incident). Empty/absent = legacy stamp, tolerated.
+   */
+  root?: string
 }
 
 /** Read `.verify-stamp` from a growth dir; malformed or missing → null. */
@@ -77,10 +82,21 @@ export function readVerifyStamp(growthDir: string): VerifyStamp | null {
           hash: record.hash,
           at: typeof record.at === 'string' ? record.at : '',
           task: typeof record.task === 'string' ? record.task : '',
+          root: typeof record.root === 'string' ? record.root : '',
         }
       }
     }
     return null
+  } catch {
+    return null
+  }
+}
+
+/** `git -C dir rev-parse --show-toplevel`, or null outside a repo. */
+function gitRootOf(dir: string): string | null {
+  try {
+    const out = git(dir, 'rev-parse', '--show-toplevel').toString('utf8').trim()
+    return out || null
   } catch {
     return null
   }
@@ -294,15 +310,28 @@ export interface EvidenceState {
  * documentation anyway.
  */
 export function evidenceState(cwd: string, planPathOverride?: string): EvidenceState {
-  const files = changedPaths(cwd)
-  if (files.length === 0) return { missing: false, files }
-  if (files.every(file => isDocumentationPath(file))) return { missing: false, files }
-  const fingerprint = workingTreeFingerprint(cwd)
-  if (fingerprint === null) return { missing: false, files }
   // The stamp lives beside the plan (growth dir), exactly where dsh-guard
   // writes it — dirname of the resolved plan path.
   const growthDir = dirname(resolvePlanPath(cwd, planPathOverride))
+  // Single-anchor rule (DLTM TASK-1004-guard-mismatch): the tree this guard
+  // fingerprints must be the tree the plan lives in — the same anchor
+  // dsh-guard uses when it writes the stamp. The session's frozen cwd can be
+  // a different worktree (parallel worktrees can share .growing); comparing
+  // one tree's stamp against another tree's fingerprint nags about files this
+  // session never touched.
+  const root = gitRootOf(growthDir) ?? gitRootOf(cwd)
+  const anchor = root ?? cwd
+  const files = changedPaths(anchor)
+  if (files.length === 0) return { missing: false, files }
+  if (files.every(file => isDocumentationPath(file))) return { missing: false, files }
+  const fingerprint = workingTreeFingerprint(anchor)
+  if (fingerprint === null) return { missing: false, files }
   const stamp = readVerifyStamp(growthDir)
+  if (stamp?.root && root && stamp.root !== root) {
+    // The stamp covers a different git root — never nag about a tree this
+    // session cannot verify (the unstick rule still guards tool failures).
+    return { missing: false, files }
+  }
   return { missing: stamp === null || stamp.hash !== fingerprint, files }
 }
 

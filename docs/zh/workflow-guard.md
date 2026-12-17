@@ -111,6 +111,15 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 - **task-verify 互斥锁** — 回退检查要 stash/pop 工作区，两个并发 task-verify 会交错 stash 损坏工作区。`mkdir` 原子锁（plan 旁 `.task-verify.lock/owner.json` 记 pid+ts），等待至多 `DSH_GUARD_LOCK_WAIT`（默认 5s）后 **fail-closed**；超过 `2×timeout+120s` 未见更新的锁判为进程崩溃残留，自动清理。
 - **零行 fail-closed** — `plan-check` 遇 TASK 表没有任何数据行 → **FAIL**（解析失败不得当作完成）；已闭合 sprint 的表可合法清空（历史由归档镜像承载）→ WARN 放行。
 
+## 跨项目经验回流（学各家 `.growing/learn`）
+
+PlanRun 狗食自己，兄弟项目的教训成批回流：
+
+- **单一锚点**（DLTM TASK-1004-guard-mismatch） — 回合守卫的指纹与 verify 印记必须锚同一个 git 根：印记写 `root` 字段，TS 侧从 plan 路径推导 git 根（与 shell 同一规则），根不一致时沉默不唠叨（并行 worktree 共享 `.growing` 时，不得拿别棵树的印记唠叨这棵树没碰过的文件）。**跨组件比较永远共享同一套锚点解析规则**——与 62/63 文面匹配事故、验收自引用事故同族。
+- **验收列自引用守卫**（sais 2026-11-13 forkbomb：验收列 eval 了 runner 自己的 task-verify，24 分钟 5511+ 进程） — `plan-check` 对验收列引用 `dsh-guard.sh task-verify/verify` 的 TASK 行当场 **FAIL**；`task-verify` 在 eval 前也拦。**guard 永不是它自己的验收**。
+- **验收列混写 lint**（DLTM TASK-1005/1006，同仓双次复发） — 命令 + 自然语言尾巴的验收列会掉进启发式回退、捎上任务范围外的债；`plan-check` 对混写行 **WARN** 点名。纯描述性验收（手动路径）不受限。
+- **仓内文件不写指向 `.growing/` 的相对链接**（vlinker TASK-016） — `.growing/` 被 gitignore，tracked 文件里的相对链接在仓内不可达，doc-links 门当场红；启动命令/台账口径只给纯文本。
+
 ## 环境变量
 
 | 变量 | 默认 | 含义 |

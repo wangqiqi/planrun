@@ -86,6 +86,18 @@ git tag -a v0.2.0 -m "Release 0.2.0: <summary>"
 git push origin v0.2.0   # only when user asks
 ```
 
+### Failing tests: fix or disclose
+
+Full verify shows failures — exactly two honest outcomes:
+
+- **fix them**, or
+- **disclose a known flake**: isolated re-run green + the flake already recorded
+  in the plan/lessons ledger, disclosed in the release note.
+
+Never re-run until green and pretend it never happened (DLTM perf-concurrent-api-flake:
+release verdict = "failing cases are only recorded known flakes"). A flake swept
+under the rug is a fake green waiting to happen.
+
 ### deepseek-harness
 
 Follow root `AGENTS.md` and [dsh-pre-push-checks](https://github.com/deepseek-ai/deepseek-harness/blob/main/.agents/skills/dsh-pre-push-checks/SKILL.md) before push.

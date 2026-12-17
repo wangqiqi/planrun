@@ -4,6 +4,25 @@
 
 ### Added
 
+- **Cross-project learn backflow** — hardened from sibling projects' `.growing/learn` ledgers
+  (DLTM · sais · vlinker), each with regression coverage:
+  - **Single anchor for the turn guard** (DLTM TASK-1004-guard-mismatch) — the verify stamp now
+    carries the git root it was computed against (`root` field); the TS turn guard resolves the
+    fingerprint root from the plan path (the shell guard's rule) and stays silent when a stamp
+    covers a different worktree — parallel worktrees sharing `.growing` no longer nag about
+    files this session never touched. Legacy root-less stamps keep the old behavior.
+  - **Acceptance self-reference guard** (sais 2026-11-13 forkbomb: an acceptance cell eval'ing
+    the runner's own task-verify spawned 5511+ processes in 24 minutes) — `plan-check` FAILs any
+    TASK row whose acceptance cell invokes `dsh-guard.sh task-verify/verify`, and `task-verify`
+    blocks it before eval. The guard is never its own acceptance.
+  - **Acceptance mixed-write lint** (DLTM TASK-1005/1006, twice in one repo) — a command with a
+    natural-language tail falls into the heuristic fallback and drags in close-out-scope debt;
+    `plan-check` WARNs the row (pure descriptive acceptance stays untouched).
+  - **Skills + docs** — sprint-plan gains acceptance-cell discipline (one executable chain, no
+    guard self-reference, cover every close-out gate surface); release gains flake
+    fix-or-disclose; docs gain the single-anchor/self-reference/mixed-write rules and the
+    no-tracked-links-into-`.growing/` rule (vlinker TASK-016).
+
 - **Acceptance hardening absorbed from code-sop-team's `sop_gate`** — three borrowed robustness
   rules for the guard gates, each with a `guard-fixtures.sh hardening` regression (7 cases):
   - **Acceptance timeout + process-group kill** — acceptance/fallback/VERIFY run under

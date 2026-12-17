@@ -120,6 +120,15 @@ A green `TASK-*` acceptance is not the end of the task:
 - **task-verify mutex lock** — the revert check stashes/pops the working tree, so two concurrent task-verifies would interleave their stashes and corrupt it. `mkdir` atomic lock (`.task-verify.lock/owner.json` next to the plan, carrying pid+ts); wait at most `DSH_GUARD_LOCK_WAIT` (default 5s), then **fail-closed**; a lock untouched for `2×timeout+120s` is a crashed-process leftover and is cleared automatically.
 - **Zero-row fail-closed** — `plan-check` on a TASK table with no data rows at all → **FAIL** (a parse failure must never read as completion); a closed sprint's table may legitimately be emptied (history lives in the archive mirror) → WARN.
 
+## Cross-project backflow (learned from every project's `.growing/learn`)
+
+PlanRun dogfoods itself; sibling projects' lessons flow back in bulk:
+
+- **Single anchor** (DLTM TASK-1004-guard-mismatch) — the turn guard's fingerprint and the verify stamp must resolve to the SAME git root: the stamp carries a `root` field, the TS side derives the git root from the plan path (the shell guard's rule), and mismatched roots go silent instead of nagging (parallel worktrees sharing `.growing` must not nag about files this session never touched). **Any cross-component comparison shares one anchor-resolution rule** — same family as the sprints 62/63 literal-match incident and the acceptance self-reference incident.
+- **Acceptance self-reference guard** (sais 2026-11-13 forkbomb: an acceptance cell eval'ing the runner's own task-verify spawned 5511+ processes in 24 minutes) — `plan-check` FAILs any TASK row whose acceptance cell invokes `dsh-guard.sh task-verify/verify`; `task-verify` blocks it before eval as well. **The guard must never be its own acceptance.**
+- **Acceptance mixed-write lint** (DLTM TASK-1005/1006, twice in one repo) — a command with a natural-language tail falls into the heuristic fallback and drags in close-out-scope debt; `plan-check` WARNs the row. Pure descriptive acceptance (the manual path) stays untouched.
+- **No tracked-file links into `.growing/`** (vlinker TASK-016) — `.growing/` is git-ignored, so relative links into it are unreachable in-repo and the doc-links gate goes red; keep such references plain text.
+
 ## Environment
 
 | Variable | Default | Meaning |

@@ -9,7 +9,7 @@
  * listener), the same posture dsh-stack's st-loop.test.mjs uses.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
@@ -93,6 +93,9 @@ test('fingerprint parity: shell verify-stamp hash === TS workingTreeFingerprint'
   const stamp = readVerifyStamp(join(dir, '.growing'))
   assert.ok(stamp, 'shell guard wrote the stamp')
   assert.equal(stamp.task, 'test')
+  // The DLTM worktree fix: the stamp records the git root it was computed
+  // against, so a stamp from one worktree can never nag about another's.
+  assert.equal(stamp.root, realpathSync(dir), 'stamp carries the git root anchor')
   const fingerprint = workingTreeFingerprint(dir)
   assert.equal(fingerprint, stamp.hash, 'TS fingerprint must equal the shell-stamped hash')
   assert.equal(workingTreeFingerprint(dir), stamp.hash, 'recomputed again: still equal (deterministic)')
@@ -160,6 +163,47 @@ test('non-git project: guard degrades to silence, never throws', () => {
   const steer = buildTurnGuardSteer({ agent: fakeAgent(dir, 's-nogit'), turn: 1 })
   assert.equal(steer, undefined)
   assert.equal(workingTreeFingerprint(dir), null)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+// ── single anchor: stamp root vs plan-root (DLTM TASK-1004-guard-mismatch) ──
+
+test('evidence: stamp from a different git root never nags (worktree mismatch)', () => {
+  const dir = makeProject()
+  writeFileSync(join(dir, 'lib.js'), 'export const v = 2\n') // dirty tree
+  // A stamp written by the guard running in a PARALLEL worktree: different
+  // root, hash covers that tree. Nagging about this tree's files with it
+  // would cite changes this session never touched — the DLTM incident.
+  writeFileSync(
+    join(dir, '.growing', '.verify-stamp'),
+    JSON.stringify({ head: 'x', hash: 'deadbeef', at: '2026-12-17T00:00:00Z', task: 'wt', root: '/somewhere/else/worktree' }),
+  )
+  const steer = buildTurnGuardSteer({ agent: fakeAgent(dir, 's-worktree'), turn: 1 })
+  assert.equal(steer, undefined, 'a stamp covering another tree must not nag about this one')
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('evidence: same-root stamp with a stale hash still nags (root check is conditional)', () => {
+  const dir = makeProject()
+  writeFileSync(join(dir, 'lib.js'), 'export const v = 2\n')
+  writeFileSync(
+    join(dir, '.growing', '.verify-stamp'),
+    JSON.stringify({ head: 'x', hash: 'deadbeef', at: '2026-12-17T00:00:00Z', task: 'stale', root: realpathSync(dir) }),
+  )
+  const steer = buildTurnGuardSteer({ agent: fakeAgent(dir, 's-stale'), turn: 1 })
+  assert.ok(steer, 'a same-root stale stamp must still hold the turn')
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('evidence: legacy stamp without a root field keeps the old behavior', () => {
+  const dir = makeProject()
+  writeFileSync(join(dir, 'lib.js'), 'export const v = 2\n')
+  writeFileSync(
+    join(dir, '.growing', '.verify-stamp'),
+    JSON.stringify({ head: 'x', hash: 'deadbeef', at: '2026-12-17T00:00:00Z', task: 'legacy' }),
+  )
+  const steer = buildTurnGuardSteer({ agent: fakeAgent(dir, 's-legacy'), turn: 1 })
+  assert.ok(steer, 'a root-less (legacy) stamp must behave like any stale stamp')
   rmSync(dir, { recursive: true, force: true })
 })
 
