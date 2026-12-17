@@ -111,6 +111,11 @@ Pin a tag or commit. Install the git channel **or** `@planrun/bundle`, never bot
 `pnpm run verify:github` runs the whole flow end to end
 (`PLANRUN_GIT_SPEC=git+file:///path/to/checkout#main` tests an unpushed local commit).
 
+Before pushing a tag, run `bash scripts/verify-release.sh`: the release triple
+(root version · the three package versions · the CHANGELOG section users read)
+must agree. The `github:` channel packs the whole repo, so a partial bump ships
+a bundle whose `workspace:^` rewrites point at unpublished versions.
+
 ## Project growth + guard
 
 After the bundle is installed:

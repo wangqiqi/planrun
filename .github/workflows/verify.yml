@@ -68,3 +68,35 @@ jobs:
         env:
           DEEPSEEK_HARNESS_HOME: ${{ github.workspace }}/../deepseek-harness
         run: pnpm run verify:dogfood
+
+  # True end-to-end: build → stage → install into a throwaway DSH profile →
+  # boot headless. Backflow T11 (DLTM e2e-mock-gate-gap): an e2e suite outside
+  # the gate rode through three releases red, and SKIP-exit-0-without-harness
+  # made "not run" indistinguishable from "passed". So this job BUILDS the
+  # harness CLI (the e2e script needs apps/cli/lib/bin.js) instead of letting
+  # it skip. Non-blocking until it has run green in CI at least once — then
+  # drop continue-on-error and let it gate (same promotion path as dogfood).
+  e2e:
+    name: e2e (real DSH profile boot)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Checkout + build deepseek-harness (e2e needs a built CLI)
+        run: |
+          git clone --depth 1 https://github.com/deepseek-ai/deepseek-harness.git ../deepseek-harness
+          cd ../deepseek-harness
+          pnpm install --frozen-lockfile
+          pnpm run build
+      - name: verify:e2e
+        env:
+          DEEPSEEK_HARNESS_HOME: ${{ github.workspace }}/../deepseek-harness
+        run: pnpm run verify:e2e

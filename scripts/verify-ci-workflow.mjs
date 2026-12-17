@@ -8,7 +8,7 @@
  *   * `pnpm run build` carried `continue-on-error: true`, so a broken build kept
  *     the badge green.
  */
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
@@ -59,9 +59,56 @@ if (verify === undefined) {
   }
 }
 
+// (backflow T11 · DLTM e2e-mock-gate-gap) Gate reachability: every
+// scripts/verify-*.sh must be reachable from an automatic channel (CI
+// workflow or the main verify chain) or named in a documented path (publish
+// docs, skills). package.json alone is the MANUAL channel — a gate only
+// reachable manually accumulates red silently (DLTM's mock e2e suite rode
+// through three releases that way).
+const NPM_ALIAS = {
+  'verify-dogfood.sh': 'verify:dogfood',
+  'verify-github-install.sh': 'verify:github',
+  'verify-lib-sync.sh': 'verify:lib',
+  'verify-npm-install.sh': 'verify:npm',
+  'verify-plugin-e2e.sh': 'verify:e2e',
+  'verify-publish.sh': 'verify:publish',
+}
+const readIfExists = (p) => { try { return readFileSync(p, 'utf8') } catch { return '' } }
+const scriptsDir = join(ROOT, 'scripts')
+const workflowsDir = join(ROOT, '.github/workflows')
+const verifyScripts = readdirSync(scriptsDir).filter((f) => /^verify-.*\.sh$/.test(f)).sort()
+const autoText = [
+  ...readdirSync(workflowsDir).map((f) => readIfExists(join(workflowsDir, f))),
+  readIfExists(join(scriptsDir, 'verify-planrun.sh')),
+].join('\n')
+const skillsDir = join(ROOT, 'packages/skill-provider/skills')
+const skillText = readdirSync(skillsDir).flatMap((d) => {
+  const base = join(skillsDir, d)
+  try {
+    return readdirSync(base, { recursive: true }).map((f) => readIfExists(join(base, String(f))))
+  } catch {
+    return [readIfExists(join(base, 'SKILL.md'))]
+  }
+}).join('\n')
+const docText = [readIfExists(join(ROOT, 'docs/en/publish.md')), readIfExists(join(ROOT, 'docs/zh/publish.md')), skillText].join('\n')
+const packageText = readIfExists(join(ROOT, 'package.json'))
+let reachChecked = 0
+for (const script of verifyScripts) {
+  if (script === 'verify-planrun.sh') continue // the root gate itself
+  reachChecked += 1
+  const alias = NPM_ALIAS[script]
+  if (autoText.includes(script)) continue // automatic: CI or the main chain
+  if (docText.includes(script) || (alias && docText.includes(alias))) continue // documented path
+  if (alias && packageText.includes(alias)) {
+    console.warn(`WARN: ${script} 只有手动通道（package.json ${alias}）—— 不在 CI 也不在发版文档；没人自动调用的门会静默积红`)
+    continue
+  }
+  failures.push(`${script} is an orphan gate — nothing invokes it: wire it into CI / the verify chain, or name it in docs/*/publish.md or a skill`)
+}
+
 if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL: ${failure}`)
   console.error(`verify-ci-workflow: ${failures.length} problem(s)`)
   process.exit(1)
 }
-console.log(`OK: CI matrix covers ${REQUIRED_OS.join(' · ')} and the verify gate blocks`)
+console.log(`OK: CI matrix covers ${REQUIRED_OS.join(' · ')} · verify gate blocks · ${reachChecked} verify-* gates reachable`)
