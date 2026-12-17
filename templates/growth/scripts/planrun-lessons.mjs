@@ -146,7 +146,22 @@ export function addLesson(projectRoot, opts = {}) {
   }
   const { entries } = readLedger(projectRoot)
   const today = now.toISOString().slice(0, 10)
-  const existing = entries.find((entry) => entry.id === id)
+  // Dedupe by id + sprint (vlinker incident: TASK ids reset per sprint; a
+  // pure id key silently skipped five records, and a flat retro overwrite
+  // lost an original beyond recovery). Same id + same sprint stays idempotent;
+  // same id + a DIFFERENT sprint gets its own entry with a loud warning —
+  // never a silent skip, never an overwrite.
+  const existing = entries.find(
+    (entry) => entry.id === id && (!sprint || !entry.sprint || entry.sprint === sprint),
+  )
+  const crossSprint = sprint
+    ? entries.find((entry) => entry.id === id && entry.sprint && entry.sprint !== sprint)
+    : undefined
+  if (crossSprint) {
+    console.error(
+      `WARN: 任务编号 ${id} 已有 ${crossSprint.sprint} 的账本条目；${sprint} 另立条目（不复用、不覆盖——跨 sprint 编号复用请先归档旧复盘）`,
+    )
+  }
   if (existing && !bump) {
     // Idempotent: the retro gate re-runs task-verify per task; re-adding must
     // not inflate occurrences or rewrite the file.

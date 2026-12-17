@@ -770,6 +770,62 @@ EOF
   else
     fail "VERIFY 占位未拦：rc=${rc} out=${out}"
   fi
+
+  # 17) ledger 跨 sprint 去重（T7 · vlinker）：同 id 不同 sprint → 响亮 WARN
+  # 另立条目；旧条目不被覆盖、不被静默跳过。
+  local led="$TMP/harden-ledger"
+  mkdir -p "$led/.growing/learn"
+  printf '{"id":"TASK-001","sprint":"SPRINT-OLD","summary":"old entry","occurrences":1}\n' >"$led/.growing/learn/lessons.jsonl"
+  out="$(node "$ROOT/scripts/planrun-lessons.mjs" add "$led" --id TASK-001 --sprint SPRINT-NEW --summary "new entry" 2>&1)" && rc=0 || rc=$?
+  local led_count
+  led_count="$(wc -l <"$led/.growing/learn/lessons.jsonl")"
+  if [[ "$rc" -eq 0 && "$out" == *"已有"* && "$led_count" -eq 2 ]] && grep -q 'SPRINT-OLD' "$led/.growing/learn/lessons.jsonl"; then
+    pass "ledger 跨 sprint：WARN 另立条目，旧条目完好（T7）"
+  else
+    fail "ledger 跨 sprint 处理不对：rc=${rc} count=${led_count} out=${out}"
+  fi
+
+  # 18) retro_gate 撞号守卫（T7）：账本只有旧 sprint 条目 → FAIL 逼问文件归属；
+  # DSH_GUARD_RETRO_CONFIRM=1 → 放行并落新 sprint 条目。
+  local rproj="$TMP/harden-retro-collide"
+  mkdir -p "$rproj/.growing/learn/retros"
+  cat >"$rproj/.growing/plan.md" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-NOW -->
+<!-- ACTIVE: TASK-001 -->
+<!-- VERIFY: pnpm run verify -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | a | P0 | 🔧 | bash -c "exit 0" | x |
+
+**执行顺序**: `TASK-001`
+EOF
+  printf '# Retros TASK-001 — old\n\n- **问题**: old\n- **绕路**: old\n- **解法**: old\n- **约束**: old\n' >"$rproj/.growing/learn/retros/TASK-001.md"
+  printf '{"id":"TASK-001","sprint":"SPRINT-OLD","summary":"old","occurrences":1}\n' >"$rproj/.growing/learn/lessons.jsonl"
+  out="$(DSH_GROWTH_PLAN="$rproj/.growing/plan.md" "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"旧 sprint"* ]]; then
+    pass "retro_gate 撞号：旧 sprint 复盘冒充 → FAIL（T7）"
+  else
+    fail "retro_gate 撞号未拦：rc=${rc} out=${out}"
+  fi
+  out="$(DSH_GUARD_RETRO_CONFIRM=1 DSH_GROWTH_PLAN="$rproj/.growing/plan.md" "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  local rcount
+  rcount="$(wc -l <"$rproj/.growing/learn/lessons.jsonl")"
+  if [[ "$rc" -eq 0 && "$rcount" -eq 2 ]]; then
+    pass "RETRO_CONFIRM=1 → 放行并落新 sprint 条目（T7）"
+  else
+    fail "确认路径不生效：rc=${rc} count=${rcount} out=${out}"
+  fi
+
+  # 19) 手工盖印逃生口（T9）：绕过复盘门 → 显式声明「学习环断裂」。
+  out="$(DSH_GROWTH_PLAN="$rproj/.growing/plan.md" "$BASH_BIN" "$GUARD" verify-stamp TASK-999 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 && "$out" == *"学习环断裂"* ]]; then
+    pass "手工盖印无复盘 → 显式声明学习环断裂（T9）"
+  else
+    fail "T9 未声明：rc=${rc} out=${out}"
+  fi
 }
 
 doctor_project() { # doctor_project <name> — fresh temp project with a real install

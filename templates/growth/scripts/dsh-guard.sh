@@ -654,6 +654,37 @@ retro_gate() {
   module="$ROOT/scripts/planrun-lessons.mjs"
   sprint="$(plan_sprint)"
   if [[ -f "$module" ]] && command -v node >/dev/null 2>&1; then
+    # (T7 · vlinker incident) Flat retros/<id>.md + cross-sprint id reuse =
+    # collision: the OLD retro passes as this sprint's while the ledger
+    # idempotently skips the record. Ledger holds only an other-sprint entry
+    # for this id → FAIL and force the file's provenance to be confirmed
+    # (archive the old file, or DSH_GUARD_RETRO_CONFIRM=1 to own it).
+    local ledger_state
+    ledger_state="$(node -e '
+      const fs = require("fs")
+      const [file, id, sprint] = process.argv.slice(1)
+      try {
+        let other = ""
+        for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+          const t = line.trim()
+          if (!t) continue
+          try {
+            const e = JSON.parse(t)
+            if (e.id !== id) continue
+            if (e.sprint === sprint) { console.log("cur"); process.exit(0) }
+            if (e.sprint && !other) other = e.sprint
+          } catch { /* bad line */ }
+        }
+        if (other) console.log("other:" + other)
+      } catch { /* no ledger yet */ }
+    ' "$growth_dir/learn/lessons.jsonl" "$id" "$sprint" 2>/dev/null || true)"
+    if [[ "$ledger_state" == other:* && "${DSH_GUARD_RETRO_CONFIRM:-}" != "1" ]]; then
+      echo "FAIL: 复盘可能是旧 sprint 的：$retro"
+      echo "      账本只有 ${ledger_state#other:} 的条目，当前 plan 是 $sprint——任务编号跨 sprint 复用会撞车（vlinker 曾丢复盘原件）"
+      echo "      FIX: 确认文件归属——旧档先挪走（retros/archive-pre-${ledger_state#other:}/），再写本 sprint 复盘；"
+      echo "           确认此文件属于当前 sprint 则 DSH_GUARD_RETRO_CONFIRM=1 重跑"
+      return 1
+    fi
     if node "$module" add "$project_root" --id "$id" --sprint "$sprint" \
         --target "$(strip_backticks "$(plan_task_landing "$id")")" --retro "$retro" 2>&1; then
       echo "OK: 复盘齐全 · 已落账"
@@ -1033,6 +1064,20 @@ case "$cmd" in
   verify-stamp)
     require_plan || exit 1
     write_verify_stamp "${2:-manual}"
+    # (T9 · vlinker) The manual escape hatch bypasses retro_gate — the
+    # learning loop (ledger → next-task injection) breaks silently. Declare
+    # it; the proper path is task-verify.
+    if [[ "$RETRO_GATE_ENABLED" == "true" && "$EXEC_ENABLED" == "true" && "${2:-manual}" != "manual" ]]; then
+      case "${2:-manual}" in
+        SPIKE-*|DOC-*|REV-*) ;;
+        *)
+          vs_retro="$(dirname "$PLAN")/learn/retros/${2:-manual}.md"
+          if [[ ! -f "$vs_retro" ]]; then
+            echo "WARN: 手工盖印绕过了复盘门——${2:-manual} 无复盘，学习环断裂（lessons 未落账，next-task 注入将缺失这条教训；正规路径是 task-verify）"
+          fi
+          ;;
+      esac
+    fi
     ;;
   fingerprint)
     require_plan || exit 1
