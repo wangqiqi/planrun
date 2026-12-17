@@ -341,6 +341,61 @@ plan_check() {
     echo "WARN: 验收列多处 cd（行：${cd_bad_lines}）—— eval 顺序执行，第二个 cd 的相对路径多半失败；单一入口为佳"
     issues=$((issues + 1))
   fi
+  # (T5) Header column-order validation (DLTM SPRINT-57/63: the whole table
+  # inherited a 7-column layout and positional parsing shifted globally — the
+  # shape check only compares field COUNTS, so a consistently wider table
+  # sails through it). The template's column order is the single source of
+  # truth; extra columns must be APPENDED after Target.
+  local header_row
+  header_row="$(grep -m1 -E '^[[:space:]]*\|[[:space:]]*\*{0,2}(ID|编号)\*{0,2}[[:space:]]*\|' "$PLAN" 2>/dev/null || true)"
+  if [[ -n "$header_row" ]]; then
+    local -a hcells=()
+    mapfile -t hcells < <(printf '%s' "$header_row" | awk -F'|' '{ for (i = 1; i <= NF; i++) { gsub(/^[ \t*]+|[ \t*]+$/, "", $i); print $i } }')
+    local -a h_expect=("id|编号" "task|任务" "priority|优先级" "status|状态" "acceptance|验收|验收标准|验收命令" "target|落点|落点文件")
+    local h_bad="" hi ht
+    for hi in 0 1 2 3 4 5; do
+      ht="$(printf '%s' "${hcells[$((hi+1))]:-}" | tr '[:upper:]' '[:lower:]')"
+      printf '%s\n' "$ht" | grep -qE "^(${h_expect[hi]})$" || h_bad="${h_bad} 第$((hi+2))格='${ht:-空}'(应为 ${h_expect[hi]%%|*} 系)"
+    done
+    if [[ -n "$h_bad" ]]; then
+      echo "FAIL: TASK 表头列序与模板不符：$h_bad"
+      echo "      模板列序是单一真源；新列必须追加在 Target 之后，插进前六列会让位序解析整体错位"
+      fails=$((fails + 1))
+    fi
+  fi
+  # (T6) Task-retention guard (secondjudge/sais hard rule): the worktree plan
+  # vs HEAD must not LOSE open task rows — an agent "trimming" the plan and
+  # silently dropping tasks is ledger loss. A row turning ✅ is progress (ok);
+  # a row VANISHING is deletion (fail, unless the user confirmed via
+  # DSH_GUARD_TASK_DROP=1). The git root anchors on the PLAN's own project
+  # (single-anchor rule), not the guard's $ROOT; untracked plans skip.
+  if [[ "${DSH_GUARD_TASK_DROP:-}" != "1" ]] && command -v git >/dev/null 2>&1; then
+    local plan_root rel_plan head_plan removed id
+    plan_root="$(git -C "$(dirname "$PLAN")" rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -n "$plan_root" ]]; then
+      rel_plan="${PLAN#$plan_root/}"
+      if [[ "$rel_plan" != "$PLAN" ]] && git -C "$plan_root" ls-files --error-unmatch -- "$rel_plan" >/dev/null 2>&1; then
+        head_plan="$(git -C "$plan_root" show "HEAD:$rel_plan" 2>/dev/null || true)"
+        if [[ -n "$head_plan" ]]; then
+          declare -A cur_task_status=() head_open_ids=()
+          while read -r id st; do [[ -n "$id" ]] && cur_task_status["$id"]="$st"; done < <(plan_task_id_status <"$PLAN")
+          while read -r id st; do
+            [[ -n "$id" ]] || continue
+            case "$st" in ⬜*|🔧*|⚠*) head_open_ids["$id"]=1 ;; esac
+          done < <(printf '%s\n' "$head_plan" | plan_task_id_status)
+          removed=""
+          for id in "${!head_open_ids[@]}"; do
+            [[ -n "${cur_task_status[$id]+set}" ]] || removed="$removed $id"
+          done
+          if [[ -n "${removed// /}" ]]; then
+            echo "FAIL: plan 任务保留守卫——以下未完成任务行从 plan 中消失了：${removed# }"
+            echo "      禁止「精简」静默丢任务；完成应转 ✅，废弃须用户确认并设 DSH_GUARD_TASK_DROP=1"
+            fails=$((fails + 1))
+          fi
+        fi
+      fi
+    fi
+  fi
   if plan_sprint_appears_closed; then
     local unchecked pending_tasks
     unchecked="$(plan_done_when_unchecked)"
@@ -361,7 +416,14 @@ plan_check() {
   fi
   local vmeta vpath
   vmeta="$(plan_verify)"
-  if [[ "$vmeta" == *"dsh-guard"* && "$vmeta" == *"verify"* ]]; then
+  # (T10) The template's `./scripts/verify.sh` placeholder is a landmine for
+  # every seeded project (OpenAudio: "There is no scripts/verify.sh in this
+  # repo"). The template now carries an explicit `<...>` placeholder and this
+  # FAILs it — sprint-plan must fill a real command before handoff.
+  if [[ "$vmeta" == "<"*">" ]]; then
+    echo "FAIL: <!-- VERIFY --> 还是模板占位（${vmeta}）—— 填入本项目真实验收命令（sprint-plan 阶段；占位是给每个新项目的地雷）"
+    fails=$((fails + 1))
+  elif [[ "$vmeta" == *"dsh-guard"* && "$vmeta" == *"verify"* ]]; then
     echo "FAIL: <!-- VERIFY --> 不得为 dsh-guard verify（无限递归）；应写 pnpm run verify 或 ./scripts/verify-planrun.sh"
     fails=$((fails + 1))
   elif [[ "$vmeta" != *" "* && "$vmeta" == ./* ]]; then

@@ -241,6 +241,20 @@ plan_sprint_status() {
   plan_meta "SPRINT_STATUS"
 }
 
+# (T6 helper · secondjudge/sais task-retention guard) One "id status" pair per
+# TASK row, status raw. The guard diffs HEAD vs worktree by task id: a row
+# that VANISHED was deleted (fail), a row that turned ✅ is progress (pass).
+plan_task_id_status() {
+  awk -F'|' '
+    $2 ~ /^[ *]*[A-Z]+-[0-9]+[*]* *$/ {
+      id = $2; st = $5
+      gsub(/[ \t*]/, "", id)
+      gsub(/[ \t*]/, "", st)
+      print id, st
+    }
+  '
+}
+
 # The convention is a bare enum (`active` | `closed`) and `plan-check` FAILs
 # non-bare literals at write time. This normalizer is the runtime safety net
 # for ledgers written before the convention (or by another tool): real ledgers

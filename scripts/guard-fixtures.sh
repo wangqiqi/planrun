@@ -677,6 +677,99 @@ EOF
   else
     fail "pipefail 仍吞退出码：rc=0（尾管道假绿）"
   fi
+
+  # 14) 表头列序校验（T5 · DLTM SPRINT-57/63）：整表一致插入「预估」列——
+  # shape 检查（只比字段数）放行，表头列序校验必须拦住。
+  local hdr="$TMP/harden-header.md"
+  cat >"$hdr" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H9 -->
+<!-- SPRINT_STATUS: active -->
+<!-- ACTIVE: TASK-001 -->
+<!-- VERIFY: pnpm run verify -->
+
+| ID | Task | Priority | 预估 | Status | Acceptance | Target |
+|----|------|----------|------|--------|------------|--------|
+| TASK-001 | a | P0 | 2h | 🔧 | bash -c "exit 0" | x |
+
+**执行顺序**: `TASK-001`
+EOF
+  out="$(DSH_GROWTH_PLAN="$hdr" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"列序与模板不符"* ]]; then
+    pass "整表一致加列 → 表头列序校验 FAIL（T5，shape 防不住的那类）"
+  else
+    fail "表头错位未拦：rc=${rc} out=${out}"
+  fi
+
+  # 15) 任务保留守卫（T6）：HEAD 有 2 个未完成任务，工作区删掉 1 行 → FAIL；
+  # DSH_GUARD_TASK_DROP=1 豁免；转 ✅ 不算丢（对照）。git 根锚在 plan 自己的项目。
+  local repo="$TMP/harden-repo"
+  mkdir -p "$repo/.growing"
+  git -C "$repo" init -q
+  git -C "$repo" config user.email t@planrun.local
+  git -C "$repo" config user.name fixture
+  cat >"$repo/.growing/plan.md" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H10 -->
+<!-- SPRINT_STATUS: active -->
+<!-- ACTIVE: TASK-001 -->
+<!-- VERIFY: pnpm run verify -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | a | P0 | ⬜ | bash -c "exit 0" | x |
+| TASK-002 | b | P0 | ⬜ | bash -c "exit 0" | y |
+
+**执行顺序**: `TASK-001` → `TASK-002`
+EOF
+  git -C "$repo" add -A
+  git -C "$repo" commit -qm base
+  sed -i '/TASK-002/d' "$repo/.growing/plan.md"
+  out="$(DSH_GROWTH_PLAN="$repo/.growing/plan.md" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"任务保留守卫"* && "$out" == *"TASK-002"* ]]; then
+    pass "任务保留守卫：未完成任务行消失 → FAIL 点名（T6）"
+  else
+    fail "任务保留守卫未拦：rc=${rc} out=${out}"
+  fi
+  out="$(DSH_GUARD_TASK_DROP=1 DSH_GROWTH_PLAN="$repo/.growing/plan.md" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 && "$out" != *"任务保留守卫"* ]]; then
+    pass "DSH_GUARD_TASK_DROP=1 豁免（用户确认废弃路径）"
+  else
+    fail "豁免旗标未生效：rc=${rc} out=${out}"
+  fi
+  git -C "$repo" checkout -q -- .growing/plan.md
+  sed -i 's/| TASK-002 | b | P0 | ⬜ |/| TASK-002 | b | P0 | ✅ |/' "$repo/.growing/plan.md"
+  out="$(DSH_GROWTH_PLAN="$repo/.growing/plan.md" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 && "$out" != *"任务保留守卫"* ]]; then
+    pass "未完成任务转 ✅ = 进度，不算丢（T6 不误伤）"
+  else
+    fail "转 ✅ 被误拦：rc=${rc} out=${out}"
+  fi
+
+  # 16) VERIFY 模板占位（T10 · OpenAudio 实踩）：<...> 占位 → FAIL。
+  local vp="$TMP/harden-verify-placeholder.md"
+  cat >"$vp" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H11 -->
+<!-- SPRINT_STATUS: active -->
+<!-- ACTIVE: TASK-001 -->
+<!-- VERIFY: <填入本项目验收命令> -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | a | P0 | ⬜ | bash -c "exit 0" | x |
+
+**执行顺序**: `TASK-001`
+EOF
+  out="$(DSH_GROWTH_PLAN="$vp" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"模板占位"* ]]; then
+    pass "VERIFY 模板占位 → FAIL（T10，规划期逼填真实命令）"
+  else
+    fail "VERIFY 占位未拦：rc=${rc} out=${out}"
+  fi
 }
 
 doctor_project() { # doctor_project <name> — fresh temp project with a real install

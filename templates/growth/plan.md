@@ -12,7 +12,7 @@
 <!-- ACTIVE: TASK-001 -->
 <!-- NEXT: TASK-002 -->
 <!-- LAST_DONE: (none) -->
-<!-- VERIFY: ./scripts/verify.sh -->
+<!-- VERIFY: <填入本项目验收命令> -->
 <!-- MAX_LOOPS: 15 -->
 
 **Goal:** Deliver a concrete capability or user-visible increment (not tag-only / verify-only sprints).
