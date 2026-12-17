@@ -77,6 +77,8 @@ Guard reads HTML comments at the top of `plan.md`:
 | `VERIFY` | Full verify command (default `./scripts/verify-planrun.sh`) |
 | `MAX_LOOPS` | Autonomy loop cap (default 15) |
 
+**Close-literal convention** (lesson from the sprints 62/63 infinite-loop incident): `SPRINT_STATUS` must carry a bare enum value. To close a sprint write bare `closed` and move the date/note to a separate `CLOSE_NOTE` line — never a trailing annotation on the same line (e.g. `closed (2026-12-17 · …)`). `plan-check` FAILs non-bare literals at write time; the run-stop parser tolerates annotated legacy ledgers (first token wins) as a safety net, not as the convention.
+
 Template: [templates/growth/plan.md](../../templates/growth/plan.md)
 
 ## TASK table

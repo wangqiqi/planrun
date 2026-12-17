@@ -316,6 +316,39 @@ test('closed sprint: 20 turn-stops steer nothing (chain is terminal)', async () 
   rmSync(dir, { recursive: true, force: true })
 })
 
+// Regression (sprints 62/63): the close convention wrote `closed（2026-12-17 ·
+// …）` with a trailing note; the strict `=== 'closed'` match silently failed,
+// the terminal guard never fired, and every turn-stopping steered a fresh
+// turn — 13 rounds in sprint 62, a full loop in 63. The parser now normalizes
+// to the first token; these feed it the exact literals that broke the guard.
+test('annotated SPRINT_STATUS still terminates (the 62/63 incident)', () => {
+  const annotated = [
+    'closed (2026-12-17 · archived)',
+    'closed（2026-12-17 · 已收口）',
+    'CLOSED（2026-12-17 · 带注释）',
+  ]
+  for (const raw of annotated) {
+    const { dir, planPath } = closedPlan({ sprintStatus: raw })
+    const snap = loadPlanSnapshot(planPath)
+    assert.equal(snap.sprintStatus, 'closed', `raw: ${raw}`)
+    assert.equal(buildRunStopSteer({ planPath, loopCount: 1 }), undefined, `raw: ${raw}`)
+    assert.equal(buildRunStopSteer({ planPath, loopCount: 99 }), undefined, `raw: ${raw}`)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('MAX_LOOPS steers exactly once, then goes silent (no infinite followup)', () => {
+  // An *unclosed* plan past its loop cap: the MAX_LOOPS branch used to steer
+  // on every turn (`>=`), and each steer re-triggers turn-stopping — an
+  // infinite loop by construction. It must hand off once at the cap, then stop.
+  const { dir, planPath } = closedPlan({ sprintStatus: 'active' })
+  assert.match(buildRunStopSteer({ planPath, loopCount: 14 }) ?? '', /sprint complete/)
+  assert.match(buildRunStopSteer({ planPath, loopCount: 15 }) ?? '', /MAX_LOOPS=15/)
+  assert.equal(buildRunStopSteer({ planPath, loopCount: 16 }), undefined)
+  assert.equal(buildRunStopSteer({ planPath, loopCount: 99 }), undefined)
+  rmSync(dir, { recursive: true, force: true })
+})
+
 test('running sprint still steers (the guard must not silence live chains)', () => {
   const { dir, planPath } = autonomousPlan()
   assert.match(buildRunStopSteer({ planPath, loopCount: 1 }) ?? '', /TASK-002/)

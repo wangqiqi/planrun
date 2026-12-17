@@ -241,9 +241,26 @@ plan_sprint_status() {
   plan_meta "SPRINT_STATUS"
 }
 
+# The convention is a bare enum (`active` | `closed`) and `plan-check` FAILs
+# non-bare literals at write time. This normalizer is the runtime safety net
+# for ledgers written before the convention (or by another tool): real ledgers
+# carried trailing close notes (`closed（2026-12-17 · …）`) that a strict
+# `== "closed"` silently failed to match, disabling the run-stop terminal
+# guard and looping the session forever (sprints 62/63 incident). Take the
+# first token — split on whitespace or full/half-width parentheses — lower-
+# cased; must stay in step with `normalizeSprintStatus` in the TS plan-parser.
+plan_sprint_status_norm() {
+  local s
+  s="$(plan_sprint_status | tr '[:upper:]' '[:lower:]')"
+  s="${s%%[[:space:]]*}"
+  s="${s%%（*}"
+  s="${s%%(*}"
+  printf '%s' "$s"
+}
+
 plan_sprint_appears_closed() {
   local active last status
-  status="$(plan_sprint_status)"
+  status="$(plan_sprint_status_norm)"
   [[ "$status" == "closed" ]] && return 0
   active="$(plan_active)"
   last="$(plan_last_done)"

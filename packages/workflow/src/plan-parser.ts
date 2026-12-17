@@ -16,6 +16,11 @@ export interface PlanSnapshot {
    * `skills/plan/reference/autonomy-chain.md`). `run-stop` reads it to tell a
    * finished sprint from a running one — without it the autonomous chain has no
    * terminal state and steers the session forever.
+   *
+   * Normalized to the first token (see `normalizeSprintStatus`): real ledgers
+   * have carried trailing close notes (`closed（2026-12-17 · …）`) that a strict
+   * `=== 'closed'` silently failed to match, disabling the run-stop terminal
+   * guard and looping the session forever (sprints 62/63 incident).
    */
   readonly sprintStatus: string
   readonly active: string
@@ -40,6 +45,17 @@ function meta(content: string, key: string): string {
 function metaValue(content: string, key: string): string {
   const value = meta(content, key)
   return value === '(none)' ? '' : value
+}
+
+/**
+ * The convention is a bare enum (`active` | `closed`), and `plan-check` FAILs
+ * non-bare literals at write time. This is the runtime safety net for ledgers
+ * that predate the convention (or were written by another tool): take the
+ * first token, splitting on whitespace or full/half-width parentheses, so a
+ * trailing close note can never mask the state. Lower-cased as before.
+ */
+export function normalizeSprintStatus(value: string): string {
+  return value.trim().toLowerCase().split(/[\s(（]/)[0] ?? ''
 }
 
 function shouldSkip(id: string): boolean {
@@ -148,7 +164,7 @@ export function loadPlanSnapshot(planPath: string): PlanSnapshot | undefined {
   const planApproved = metaValue(content, 'PLAN_APPROVED')
   const autonomous = meta(content, 'AUTONOMOUS') === 'true'
   const sprint = meta(content, 'SPRINT')
-  const sprintStatus = meta(content, 'SPRINT_STATUS').toLowerCase()
+  const sprintStatus = normalizeSprintStatus(meta(content, 'SPRINT_STATUS'))
   let active = metaValue(content, 'ACTIVE')
   if (!active) {
     const activeRow = content.match(/\| (?:ACTIVE|🔧) \|/)

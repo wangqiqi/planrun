@@ -9,7 +9,10 @@
 #   backtick-acc   the template's `command` acceptance never matched the
 #                  executable branch, so the command never ran
 #   parity         the shell and TS plan parsers answered differently on the
-#                  same plan (skip prefixes, pending count, `(none)` VERIFY)
+#                  same plan (skip prefixes, pending count, `(none)` VERIFY,
+#                  SPRINT_STATUS with a trailing close note — the 62/63
+#                  infinite-loop incident: strict `== closed` matched neither
+#                  parser, plan-check now FAILs the non-bare literal)
 #   doctor         nothing proved *which* PlanRun version seeded a project, so a
 #                  hand-edited guard, a stale template schema, a skewed package
 #                  version, a missing manifest, and a leftover `.dsh/` remnant
@@ -112,6 +115,8 @@ node_parity() { # node_parity <plan> <next|pending|verify> [anchor]
         process.stdout.write(parser.nextTaskId(content, process.env.ANCHOR_FIX ?? ""))
       } else if (kind === "pending") {
         process.stdout.write(String(parser.loadPlanSnapshot(path)?.pendingCount ?? -1))
+      } else if (kind === "status") {
+        process.stdout.write(parser.loadPlanSnapshot(path)?.sprintStatus ?? "")
       } else {
         process.stdout.write(parser.loadPlanSnapshot(path)?.verifyCmd ?? "")
       }
@@ -388,6 +393,45 @@ EOF
     pass "待办为 0 时只输出一个 0"
   else
     fail "待办为 0 时输出：$(printf '%q' "$zero_out")"
+  fi
+
+  # 62/63 期死循环事故：收口文面写成 `closed（2026-12-17 · …）` 带尾注释，
+  # 严格 `== closed` 两侧都失配 —— bash 侧靠 LAST_DONE 兜底看似闭合，TS 侧
+  # 终止守卫直接失效，会话被 steer 无限带起。现在：两侧解析都必须归一到
+  # 裸 `closed`（parity），且 plan-check 对非裸文面当场 FAIL（写时拦截）。
+  local status_plan="$TMP/status-note.md" shell_status ts_status out rc
+  cat >"$status_plan" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-63 -->
+<!-- AUTONOMOUS: true -->
+<!-- SPRINT_STATUS: closed（2026-12-17 · 已收口） -->
+<!-- ACTIVE: (none) -->
+<!-- LAST_DONE: TASK-003 -->
+EOF
+  shell_status="$(. "$ROOT/scripts/plan-parse.sh" "$status_plan"; plan_sprint_status_norm)"
+  ts_status="$(node_parity "$status_plan" status)"
+  if [[ "$shell_status" == "closed" && "$ts_status" == "closed" ]]; then
+    pass "尾注释 SPRINT_STATUS：shell 与 TS 都归一为 closed"
+  else
+    fail "尾注释 SPRINT_STATUS 归一失败：shell=${shell_status} ts=${ts_status}"
+  fi
+
+  out="$(DSH_GROWTH_PLAN="$status_plan" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"SPRINT_STATUS"*"文面不合法"* ]]; then
+    pass "plan-check 对带尾注释的 SPRINT_STATUS 当场 FAIL（写时拦截）"
+  else
+    fail "plan-check 未拦截带尾注释的 SPRINT_STATUS：rc=${rc} 输出：$out"
+  fi
+
+  # 反向对照：裸 `closed` 文面必须放行（FAIL 只打非裸值，不打惯例本身）。
+  local bare_plan="$TMP/status-bare.md"
+  sed 's/closed（2026-12-17 · 已收口）/closed/' "$status_plan" >"$bare_plan"
+  out="$(DSH_GROWTH_PLAN="$bare_plan" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 && "$out" != *"文面不合法"* ]]; then
+    pass "裸 closed 文面 plan-check 放行（rc=0）"
+  else
+    fail "裸 closed 被误拦：rc=${rc} 输出：$out"
   fi
 }
 

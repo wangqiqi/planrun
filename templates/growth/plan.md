@@ -7,6 +7,8 @@
 <!-- PLAN_APPROVED: (none) -->
 <!-- AUTONOMOUS: false -->
 <!-- SPRINT_STATUS: active -->
+<!-- 收口文面规矩：SPRINT_STATUS 只写裸值（active|closed）；收口时写裸 closed，日期/说明挪 CLOSE_NOTE 行，同行尾注释会被 plan-check 判 FAIL（62/63 期死循环事故教训） -->
+<!-- CLOSE_NOTE: (none) -->
 <!-- ACTIVE: TASK-001 -->
 <!-- NEXT: TASK-002 -->
 <!-- LAST_DONE: (none) -->

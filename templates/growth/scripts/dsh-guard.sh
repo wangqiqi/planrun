@@ -166,7 +166,7 @@ plan_check() {
     echo "WARN: <!-- SPRINT --> 未设置"
     issues=$((issues + 1))
   fi
-  if [[ "$(plan_sprint_status)" == "active" ]] && plan_sprint_goal_ritual_only; then
+  if [[ "$(plan_sprint_status_norm)" == "active" ]] && plan_sprint_goal_ritual_only; then
     echo "WARN: Sprint Goal 似仪式/出口动作（非能力交付）"
     echo "      Goal: $(plan_sprint_goal_text)"
     issues=$((issues + 1))
@@ -198,6 +198,21 @@ plan_check() {
       fails=$((fails + 1))
     done <<<"$shape_issues"
   fi
+  # SPRINT_STATUS 是机器读的状态位：run-stop 终止守卫拿它和 `closed` 比对，
+  # 尾注释文面（`closed（2026-12-17 · …）`）曾让严格匹配静默失配，守卫失效，
+  # 会话被 steer 无限带起（62/63 期死循环事故）。运行时解析器如今容忍尾注释
+  # （取首词元），但台账文面仍必须是裸枚举——这里 FAIL，让下一次 gate-check
+  # 当场抓住，而不是十几个回合之后。收口日期/说明挪独立 CLOSE_NOTE 行。
+  local sprint_status_raw
+  sprint_status_raw="$(plan_sprint_status)"
+  if [[ -n "$sprint_status_raw" ]]; then
+    local sprint_status_lc
+    sprint_status_lc="$(printf '%s' "$sprint_status_raw" | tr '[:upper:]' '[:lower:]')"
+    if [[ "$sprint_status_lc" != "active" && "$sprint_status_lc" != "closed" ]]; then
+      echo "FAIL: <!-- SPRINT_STATUS --> 文面不合法: '${sprint_status_raw}'（只允许 active | closed 裸值；日期/说明挪独立 CLOSE_NOTE 行）"
+      fails=$((fails + 1))
+    fi
+  fi
   if plan_sprint_appears_closed; then
     local unchecked pending_tasks
     unchecked="$(plan_done_when_unchecked)"
@@ -205,7 +220,7 @@ plan_check() {
       echo "WARN: Sprint 已闭合但 Done when 仍有 ${unchecked} 项未 [x]"
       issues=$((issues + 1))
     fi
-    if [[ "$(plan_sprint_status)" != "closed" ]]; then
+    if [[ "$(plan_sprint_status_norm)" != "closed" ]]; then
       echo "WARN: <!-- SPRINT_STATUS --> 未设 closed"
       issues=$((issues + 1))
     fi

@@ -16,6 +16,16 @@ function metaValue(content, key) {
     const value = meta(content, key);
     return value === '(none)' ? '' : value;
 }
+/**
+ * The convention is a bare enum (`active` | `closed`), and `plan-check` FAILs
+ * non-bare literals at write time. This is the runtime safety net for ledgers
+ * that predate the convention (or were written by another tool): take the
+ * first token, splitting on whitespace or full/half-width parentheses, so a
+ * trailing close note can never mask the state. Lower-cased as before.
+ */
+export function normalizeSprintStatus(value) {
+    return value.trim().toLowerCase().split(/[\s(（]/)[0] ?? '';
+}
 function shouldSkip(id) {
     return SKIP_PREFIXES.some((prefix) => id.startsWith(prefix));
 }
@@ -126,7 +136,7 @@ export function loadPlanSnapshot(planPath) {
     const planApproved = metaValue(content, 'PLAN_APPROVED');
     const autonomous = meta(content, 'AUTONOMOUS') === 'true';
     const sprint = meta(content, 'SPRINT');
-    const sprintStatus = meta(content, 'SPRINT_STATUS').toLowerCase();
+    const sprintStatus = normalizeSprintStatus(meta(content, 'SPRINT_STATUS'));
     let active = metaValue(content, 'ACTIVE');
     if (!active) {
         const activeRow = content.match(/\| (?:ACTIVE|🔧) \|/);

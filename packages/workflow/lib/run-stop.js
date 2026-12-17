@@ -13,7 +13,14 @@ export function buildRunStopSteer(input) {
     // 该守卫**先于 MAX_LOOPS 判定**，避免收尾后反复 followup。
     if (plan.sprintStatus === 'closed' && plan.pendingCount === 0)
         return undefined;
-    if (input.loopCount >= plan.maxLoops) {
+    // MAX_LOOPS 是**一次性**交接，不是每轮打铃：每条 steer 都会再触发一次
+    // turn-stopping，loopCount 随之 +1 —— 超过上限后每轮都 steer 的分支，和上面
+    // 缺 closed 守卫是同一个永动机构造（62/63 期死循环的放大器：状态文面一旦
+    // 喂不进守卫，就是它把会话无限带下去的）。到阈值只交接一次，之后沉默，
+    // 让会话自然停下。
+    if (input.loopCount > plan.maxLoops)
+        return undefined;
+    if (input.loopCount === plan.maxLoops) {
         return `PlanRun: MAX_LOOPS=${plan.maxLoops}. Review plan and continue manually.`;
     }
     if (plan.gate !== 'OK') {

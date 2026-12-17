@@ -71,6 +71,8 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 | `VERIFY` | 全量 verify 命令 |
 | `MAX_LOOPS` | 自治循环上限（默认 15） |
 
+**收口文面规矩**（62/63 期死循环事故的教训）：`SPRINT_STATUS` 必须是裸枚举值。收口时写裸 `closed`，收口日期与说明挪独立的 `CLOSE_NOTE` 行——**不要**在同一行带尾注释（如 `closed（2026-12-17 · …）`）。`plan-check` 对非裸文面判 FAIL（写时拦截）；run-stop 解析器对带尾注释的旧台账容忍归一（取首词元），但那是安全网，不是惯例。
+
 模板：[templates/growth/plan.md](../../templates/growth/plan.md)
 
 ## TASK 表
