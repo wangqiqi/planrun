@@ -594,6 +594,89 @@ EOF
   else
     fail "混写 WARN 不符：rc=${rc} 混写行=${mix_line:-无} 全文=$out"
   fi
+
+  # 10) 白名单含 node/vitest/test/sh（T1）—— `node -e` 验收真跑，不落降级。
+  local wl="$TMP/harden-whitelist.md"
+  cat >"$wl" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H6 -->
+<!-- SPRINT_STATUS: active -->
+<!-- ACTIVE: TASK-001 -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | node | P0 | 🔧 | node -e "process.exit(0)" | x |
+
+**执行顺序**: `TASK-001`
+EOF
+  out="$(DSH_GROWTH_PLAN="$wl" DSH_GUARD_RETRO_GATE=false "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 && "$out" != *"不在可执行白名单"* ]]; then
+    pass "白名单含 node：node 验收真跑不落降级（T1）"
+  else
+    fail "白名单仍漏 node：rc=${rc} out=${out}"
+  fi
+
+  # 11) 未注册命令 → 「不在白名单」显式声明（T1 不再静默回退）。
+  local ur="$TMP/harden-unregistered.md"
+  sed 's/node -e "process.exit(0)"/foo-bar-tool --check/' "$wl" >"$ur"
+  out="$(DSH_GROWTH_PLAN="$ur" DSH_GUARD_HEURISTICS=false DSH_GUARD_RETRO_GATE=false "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 && "$out" == *"不在可执行白名单"* ]]; then
+    pass "未注册命令显式声明「不在白名单」（T1 不再静默）"
+  else
+    fail "未注册命令静默了：rc=${rc} out=${out}"
+  fi
+
+  # 12) 退出码完整性（T3）。注意：表格单元格里的裸 | （含 || true）会先撞
+  # 既有的 shape 检查（字段数≠表头 → FAIL），那是第一道防线；本 lint 是纵深
+  # （shape 防线若松动仍拦得住）。多对反引号不含 | ，表格安全，直达本 lint。
+  local ec="$TMP/harden-exitcode.md"
+  cat >"$ec" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H7 -->
+<!-- SPRINT_STATUS: active -->
+<!-- ACTIVE: TASK-001 -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | a | P0 | 🔧 | bash -c "exit 0" \|\| true | x |
+| TASK-002 | b | P0 | 🔧 | `bash -c "exit 0"` && `bash -c "exit 1"` | y |
+
+**执行顺序**: `TASK-001` → `TASK-002`
+EOF
+  out="$(DSH_GROWTH_PLAN="$ec" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  local ec_pipe ec_bt
+  ec_pipe="$(printf '%s\n' "$out" | grep -E '字段数|true 兜底' | grep 'TASK-001' || true)"
+  ec_bt="$(printf '%s\n' "$out" | grep '不是一对' || true)"
+  if [[ "$rc" -ne 0 && -n "$ec_pipe" && "$ec_bt" == *"TASK-002"* ]]; then
+    pass "退出码 lint：带 | 验收行被拦（shape 或 T3 兜底）、多对反引号 FAIL 点名（T3）"
+  else
+    fail "退出码 lint 不符：rc=${rc} 管道行=[${ec_pipe:-无}] 反引号=[${ec_bt:-无}]"
+  fi
+
+  # 13) pipefail 一致性（M2/T2 实锤）：VERIFY 带尾管道时退出码不得被末段吞。
+  # VERIFY meta 注释可以安全放 |（无表格切列问题）。修复前 node wrapper 走
+  # /bin/sh -c 无 pipefail → 左段 exit 1 被末段 true 吞成 0 → 假绿。
+  local pf="$TMP/harden-pipefail.md"
+  cat >"$pf" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H8 -->
+<!-- SPRINT_STATUS: active -->
+<!-- ACTIVE: TASK-001 -->
+<!-- VERIFY: bash -c "exit 1" | true -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | pf | P0 | 🔧 | bash -c "exit 0" | x |
+EOF
+  out="$(DSH_GROWTH_PLAN="$pf" DSH_GUARD_RETRO_GATE=false "$BASH_BIN" "$GUARD" verify 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    pass "pipefail 一致性：VERIFY 尾管道不再吞退出码（M2/T2）"
+  else
+    fail "pipefail 仍吞退出码：rc=0（尾管道假绿）"
+  fi
 }
 
 doctor_project() { # doctor_project <name> — fresh temp project with a real install

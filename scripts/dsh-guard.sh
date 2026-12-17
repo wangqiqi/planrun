@@ -272,6 +272,75 @@ plan_check() {
     echo "WARN: 验收列命令混写自然语言（行：${mixed_rows}）—— 收敛为单一可执行链；纯描述性验收（手动路径）不受此限"
     issues=$((issues + 1))
   fi
+  # (T3) Exit-code integrity (DOC-953 / TASK-942 / TASK-1003, 6+ independent
+  # hits): `|| true` swallows the acceptance's own exit code (124 → 0); more
+  # than one backtick pair eval's into command substitution; a trailing
+  # `| tail|head|grep` can no longer mask the code (pipefail), still worth
+  # naming — long commands should land on disk first, then tail.
+  local bt_bad_lines or_true_lines tail_pipe_lines
+  bt_bad_lines="$(awk -F'|' '
+    $2 ~ /^[ *]*[A-Z]+-[0-9]+[*]* *$/ {
+      n = gsub(/`/, "`", $6)
+      if (n != 0 && n != 2) { gsub(/[ *]/, "", $2); print $2 }
+    }' "$PLAN" 2>/dev/null || true)"
+  # [|] matches a literal pipe; an optional backslash before it tolerates the
+  # markdown-escaped form (\|\| true) that survives inside a table cell — the
+  # unescaped form breaks the row instead, which the shape check already FAILs.
+  or_true_lines="$(awk -F'|' '
+    $2 ~ /^[ *]*[A-Z]+-[0-9]+[*]* *$/ && $6 ~ /\\?[|]\\?[|][[:space:]]*true/ {
+      gsub(/[ *]/, "", $2); print $2
+    }' "$PLAN" 2>/dev/null || true)"
+  tail_pipe_lines="$(awk -F'|' '
+    $2 ~ /^[ *]*[A-Z]+-[0-9]+[*]* *$/ && $6 ~ /\\?[|][[:space:]]*(tail|head|grep)([[:space:]]|$)/ {
+      gsub(/[ *]/, "", $2); print $2
+    }' "$PLAN" 2>/dev/null || true)"
+  if [[ -n "${bt_bad_lines// /}" ]]; then
+    echo "FAIL: 验收列反引号代码段不是一对（行：${bt_bad_lines}）—— 多对会 eval 成命令替换、奇数对是残句；多步用单对内 && 串联"
+    fails=$((fails + 1))
+  fi
+  if [[ -n "${or_true_lines// /}" ]]; then
+    echo "FAIL: 验收列含 || true 兜底（行：${or_true_lines}）—— 兜底会吞验收命令自身的退出码（124 被吞成 0）；兜底只能兜检查项，不能兜命令缺失"
+    fails=$((fails + 1))
+  fi
+  if [[ -n "${tail_pipe_lines// /}" ]]; then
+    echo "WARN: 验收列尾接 | tail|head|grep（行：${tail_pipe_lines}）—— pipefail 已启用不再吞码，但长命令建议 > log 2>&1 落盘后再 tail"
+    issues=$((issues + 1))
+  fi
+  # (T4) Path/cd semantics (DLTM: 5 independent hits, 3 same-shape drifts):
+  # pre-check path-like tokens in acceptance cells — relative to an existing
+  # top-level dir, so prose slashes stay out and "files to be created" only
+  # WARN (legitimate at plan time). Multiple cd's get named: eval runs them
+  # sequentially and the second relative cd is a guaranteed failure.
+  local acc_texts missing_paths tok cd_bad_lines
+  acc_texts="$(awk -F'|' '$2 ~ /^[ *]*[A-Z]+-[0-9]+[*]* *$/ { gsub(/`/, "", $6); print $6 }' "$PLAN" 2>/dev/null || true)"
+  missing_paths=""
+  set -f
+  for tok in $acc_texts; do
+    case "$tok" in
+      /*|~*|"") continue ;;                       # absolute/home: not checkable portably
+    esac
+    [[ "$tok" == */* ]] || continue               # path-like only
+    printf '%s' "$tok" | grep -q '[*?$(){}<>=:,;]' && continue  # wildcards/options/prose
+    tok="${tok%/}"                                # trailing slash: harmless to strip
+    [[ -n "$tok" ]] || continue
+    local first_seg="${tok%%/*}"
+    [[ -d "$ROOT/$first_seg" ]] || continue       # unknown top dir → prose, skip
+    [[ -e "$ROOT/$tok" ]] || missing_paths="$missing_paths $tok"
+  done
+  set +f
+  if [[ -n "${missing_paths// /}" ]]; then
+    echo "WARN: 验收列路径不存在（首个：${missing_paths# }）—— 若属本任务将创建的文件可忽略，否则验收必红（落笔前先 ls 实证）"
+    issues=$((issues + 1))
+  fi
+  cd_bad_lines="$(awk -F'|' '
+    $2 ~ /^[ *]*[A-Z]+-[0-9]+[*]* *$/ {
+      n = gsub(/cd[[:space:]]/, "&", $6)
+      if (n >= 2) { gsub(/[ *]/, "", $2); print $2 }
+    }' "$PLAN" 2>/dev/null || true)"
+  if [[ -n "${cd_bad_lines// /}" ]]; then
+    echo "WARN: 验收列多处 cd（行：${cd_bad_lines}）—— eval 顺序执行，第二个 cd 的相对路径多半失败；单一入口为佳"
+    issues=$((issues + 1))
+  fi
   if plan_sprint_appears_closed; then
     local unchecked pending_tasks
     unchecked="$(plan_done_when_unchecked)"
@@ -371,7 +440,15 @@ GUARD_TIMEOUT_JS='
 const { spawn } = require("node:child_process")
 const secs = Number(process.argv[1])
 const cmd = process.argv[2]
-const child = spawn(cmd, { shell: true, detached: true, stdio: "inherit" })
+// bash + pipefail: keep semantics identical to the eval path (dsh-guard.sh
+// runs under `set -euo pipefail`). /bin/sh -c would drop pipefail, and a
+// trailing `| tail` in an acceptance cell would then mask its exit code —
+// the two timeout paths must not disagree (mixed-mine finding M2).
+const bashBin = process.env.GUARD_BASH || "bash"
+const child = spawn(bashBin, ["-c", "set -o pipefail; eval \"$1\"", "_", cmd], {
+  detached: true,
+  stdio: "inherit",
+})
 let killed = false
 const timer = setTimeout(() => {
   killed = true
@@ -409,12 +486,12 @@ run_with_timeout() { # <command text> — DSH_GUARD_TIMEOUT protection; 0 = unli
     return "$rc"
   fi
   if command -v node >/dev/null 2>&1; then
-    node -e "$GUARD_TIMEOUT_JS" "$secs" "$cmd" || rc=$?
+    GUARD_BASH="$BASH_BIN" node -e "$GUARD_TIMEOUT_JS" "$secs" "$cmd" || rc=$?
     return "$rc"
   fi
   if command -v timeout >/dev/null 2>&1; then
     echo "WARN: 未找到 node — 改用系统 timeout（无法杀进程树，降级已声明）" >&2
-    timeout -k 5 "$secs" bash -c "$cmd" || rc=$?
+    timeout -k 5 "$secs" "$BASH_BIN" -c 'set -o pipefail; eval "$1"' _ "$cmd" || rc=$?
     return "$rc"
   fi
   echo "WARN: 超时保护不可用（node 与 timeout 均缺失）—— 验收不带超时运行，降级已声明" >&2
@@ -580,7 +657,11 @@ task_verify() {
     echo "      验收列写任务自身的断言链；guard 自引用（task-verify/verify）一律禁止" >&2
     return 1
   fi
-  if [[ "$acc_cmd" =~ ^(\./|cd |npm |pnpm |npx |pytest |grep |cargo |go test|make |bash ) ]]; then
+  # Whitelist (T1 · DLTM sprint10 recon): `node `/`vitest `/`test `/`sh `/`uv run`
+  # were missing — a `node --test …` acceptance silently fell through to the
+  # broad VERIFY fallback and stamped green without the task's own acceptance
+  # ever running (planrun's own tests are `node --test`!).
+  if [[ "$acc_cmd" =~ ^(\./|cd |npm |pnpm |npx |pytest |grep |cargo |go test|make |bash |node |vitest |test |sh |uv run ) ]]; then
     # `|| rc=$?` captures the acceptance rc without tripping `set -e` (a bare
     # failing statement would abort the whole script, and `if ! cmd; return $?`
     # would hand back the *inverted* 0). Non-zero acceptance stops before the
@@ -611,6 +692,13 @@ task_verify() {
     return 0
   fi
 
+  # (T1) Reaching the heuristic section means the acceptance cell matched no
+  # executable prefix — the fallback runs the BROAD project verify while the
+  # task's own acceptance never ran. Declare it; never let it be silent
+  # (DLTM: "acceptance never ran read as passed" is exactly this path).
+  if [[ -n "$acc_cmd" ]]; then
+    echo "WARN: 验收列不在可执行白名单——启发式回退 = 全仓 verify，任务自身验收未执行（白名单: ./ cd npm pnpm npx pytest grep cargo 'go test' make bash node vitest test sh 'uv run'；描述性验收请显式标注，命令请补白名单）"
+  fi
   if [[ "$HEURISTICS_ENABLED" != "true" ]]; then
     echo "SKIP: heuristics disabled — run acceptance command in plan or verify manually"
     return 0
