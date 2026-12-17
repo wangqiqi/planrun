@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.12.0] - 2026-12-17
 
 ### Added
 
@@ -37,6 +37,69 @@
     self-clear as crashed-process leftovers.
   - **Zero-row fail-closed** — `plan-check` FAILs a TASK table with no data rows (a parse failure
     must never read as completion); a closed sprint's emptied table WARNs instead.
+
+- **Guard hardening waves — acceptance integrity & plan structure (backflow T1-T10)** — mined
+  from sibling ledgers (DLTM · sais · vlinker · OpenAudio), each with `guard-fixtures.sh hardening`
+  regressions:
+  - Acceptance whitelist grows `node`/`vitest`/`test`/`sh`/`uv run`; a cell matching no prefix now
+    DECLARES it (WARN) instead of silently falling through to the broad VERIFY fallback — planrun's
+    own tests are `node --test`, one typo away from stamping an acceptance that never ran.
+  - `GUARD_TIMEOUT_JS` spawns under `set -o pipefail`, matching the eval path — the timeout and
+    normal paths no longer disagree about a trailing `| tail`.
+  - plan-check lints: backtick pairs ≠ 1 FAIL, `|| true` FAIL, trailing `| tail|head|grep` WARN,
+    acceptance path tokens vs existing top dirs WARN, multiple `cd` WARN.
+  - TASK header column order validated against the template (zh/en aliases; extra columns append
+    after Target) — a consistently wider table used to sail through the shape check while
+    positional parsing shifted globally (DLTM SPRINT-57/63).
+  - Task-retention guard: worktree plan vs HEAD diffed by task id on the plan's own git root; a
+    vanished open task row FAILs, ✅ conversion is progress, removals need `DSH_GUARD_TASK_DROP=1`.
+  - The template's verify placeholder is an explicit `<...>` that plan-check FAILs until filled.
+  - planrun-lessons dedupe keys on id + sprint (vlinker: ids reset per sprint; a pure-id key
+    silently skipped five records and overwrote a flat retro); retro_gate FAILs a cross-sprint
+    ledger collision unless provenance is confirmed (`DSH_GUARD_RETRO_CONFIRM=1`); a manual
+    verify-stamp without a retro DECLARES 学习环断裂 instead of silently breaking injection.
+  - Acceptance-window drift guard: task-verify fingerprints the plan's git root before/after the
+    acceptance command; a mismatch invalidates the round (DLTM TASK-006: a pre-written next-task
+    file collected mid-acceptance burned 12 minutes). `DSH_GUARD_DRIFT_CHECK=false` exempts
+    deterministic artifact regenerators.
+
+- **doctor: runtime health + acceptance coverage (backflow Tier 3 E1-E4)** — plugin import smoke
+  (boot green ≠ plugin alive: count surface → import smoke → suspect code), dangling-symlink walk
+  (depth ≤ 6, cap 8), stale flat-retro collision check (only when the id is a current plan task and
+  the ledger sprint differs), and an informational acceptance-coverage report — test assets whose
+  basename never appears in the plan; humans decide wiring vs exemption. Doctor now runs 8 checks.
+
+- **CI: e2e gate + gate-reachability audit (backflow T11)** — verify.yml gains an e2e job that
+  BUILDS the harness CLI (clone-only would silently SKIP exit 0) and runs verify:e2e against it;
+  continue-on-error until one green run, then promote. `verify-ci-workflow.mjs` audits every
+  `scripts/verify-*.sh` for reachability — automatic (CI / verify chain), documented (publish docs /
+  skills), or orphan-FAIL; `verify-release.sh` wired into the publish docs. Result: 8/8 gates
+  reachable.
+
+### Changed
+
+- **Skills + turn-guard discipline (backflow Tier 2 D1-D10)** — run: baseline re-check before
+  starting, acceptance-window freeze row, delegation contract (five essentials · autopsy-not-restart
+  · final-message-body rule), parallel-dispatch discipline (lead stamps for everyone; subagents never
+  git/task-verify), land-on-disk + service-pid discipline, MAX_LOOPS handoff brief, closeout = FULL
+  verify; release: tag hygiene (global ref space via `sort -V`, lineage check, three-source
+  reconciliation, fixed commit→verify→stamp→tag order, CHANGELOG-in-commit) and the flake evidence
+  chain (signature + isolated re-run + code exclusion; timeout bumps forbidden); sprint-plan:
+  single-prefix principle, quoted globs, real entry chain, task ids not reused across sprints,
+  non-Node projects run the guard as plain bash; turn-guard steer text teaches the 'not mine' exit —
+  verify with git status, declare skip, never 'fix' files you never opened.
+
+### Fixed
+
+- **Death loop on close note ended — terminal-guard hardening (INC-6263)** — sprints 62/63:
+  SPRINT_STATUS carried a trailing close note (`closed（2026-12-17 · …）`); the strict
+  `=== 'closed'` match silently failed, the run-stop terminal guard never fired, and every steer
+  re-triggered turn-stopping — 13 rounds in 62, a full loop in 63. `run-stop`'s MAX_LOOPS is now
+  one-shot (hand off once at the cap, silent past it — a branch that steers every turn past the cap
+  is an infinite loop by construction); the plan parser normalizes SPRINT_STATUS to its first token
+  (regression tests feed the exact literals that broke the guard); the shell guard mirrors the
+  normalizer and plan-check FAILs non-bare SPRINT_STATUS literals at write time (bare `active|closed`
+  only, close notes move to a CLOSE_NOTE line); docs + plan template pin the convention.
 
 ## [1.11.0] - 2026-12-02
 
