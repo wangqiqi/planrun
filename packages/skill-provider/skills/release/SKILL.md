@@ -86,13 +86,27 @@ git tag -a v0.2.0 -m "Release 0.2.0: <summary>"
 git push origin v0.2.0   # only when user asks
 ```
 
+### Tag hygiene (DLTM sprint16/27/1005: three independent version collisions)
+
+**A release commit ≠ a release. The release is the tag that landed.** Before tagging:
+
+1. **Global ref-space check** — parallel sessions/worktrees share one ref space; a version that looks free locally may be taken: `git fetch` then `git tag -l | sort -V` to see what the target number collides with. **Never sort lexicographically** — `v3.9.1` sorts after `v3.12.0`.
+2. **Lineage check** — `git show <tag> --no-patch` (what does the nearest tag point at?) + `git merge-base --is-ancestor <tag> HEAD` (is it in this history?). After an interruption/handoff, reconcile three sources before trusting any one: `git tag -l` vs CHANGELOG vs plan `LAST_DONE`.
+3. **Fixed order** — release commit (CHANGELOG + version triple in ONE commit) → full verify green → retro/stamp → tag. `git show --stat <commit>` must contain CHANGELOG.md before the tag goes on (secondjudge v0.18.5: tag without CHANGELOG meant a re-tag).
+4. `bash scripts/verify-release.sh` — the release triple (root · packages · CHANGELOG) must agree; the `github:` channel packs the whole repo, so a partial bump ships a bundle pointing at unpublished versions.
+
 ### Failing tests: fix or disclose
 
 Full verify shows failures — exactly two honest outcomes:
 
 - **fix them**, or
-- **disclose a known flake**: isolated re-run green + the flake already recorded
-  in the plan/lessons ledger, disclosed in the release note.
+- **disclose a known flake — with the evidence chain** (sais FULLSWEEP: "just saying flaky doesn't deserve closeout"). All three, none optional:
+  1. **signature aggregation** — same failure signature seen before (ledger/plan record exists);
+  2. **clean isolated re-run** — the failing case green on its own;
+  3. **code exclusion** — the current diff cannot produce this failure.
+  Disclosed in the release note; the verdict reads "failing cases are only recorded known flakes."
+
+Bimodal failures are a race fingerprint, not noise — bumping the timeout until it "just passes" lets a production hang bug survive (sais FU-08). Widened timeouts/retries must never silently delete cases.
 
 Never re-run until green and pretend it never happened (DLTM perf-concurrent-api-flake:
 release verdict = "failing cases are only recorded known flakes"). A flake swept

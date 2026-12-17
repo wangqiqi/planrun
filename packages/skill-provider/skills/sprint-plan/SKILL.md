@@ -76,6 +76,27 @@ Replace `<project verify command>` with your project's own verify command.
   grep assertion chains or a deliberate descriptive cell.
 - **Cover every gate surface the close-out verify checks** (tests / format / docs) —
   a task green on tests only and red at close-out is the DLTM TASK-1005 accident.
+- **A filter that matches nothing is not a pass** — `npm run test -- NoSuchPrefix`
+  exits 0 (vitest's multi-filter is a union; a typo'd prefix hits zero and is
+  silently ignored). Single-prefix principle: split multi-file runs into
+  `… -- A && … -- B` so each segment has its own exit. Before writing a filtered
+  acceptance, run it once and count the hits (sais: a Chinese `describe` never
+  matched the ASCII `-t` filter → empty run, twice).
+- **Quote path globs** — an unquoted `server/test/**/*.test.mjs` under a shell
+  without globstar matches ONE level: 7 of 122 cases run, still green (sais gate
+  bypass). Quote the specifier and let node/find expand it; never a bare `**`.
+- **Acceptance walks the real entry chain** — a test that builds its own ideal
+  params bypasses the real param producer and can stay green while the shipped
+  path is broken (DLTM capability audit: "unit green ≠ chain through"). Prefer the
+  real install / import / CLI / payload producer over a self-made fixture.
+- **Task ids are not reused across sprints** — reusing `TASK-001` in the next
+  sprint collides with the flat `retros/<id>.md` and the ledger's id key (vlinker:
+  an original retro overwritten beyond recovery). Archive the old retro (move to
+  `retros/archive-pre-<sprint>/`) or mint a fresh id; `plan-check` now FAILs a
+  vanished open-task row and the retro gate FAILs an other-sprint collision.
+- **Non-Node project?** The guard ships as plain bash — `bash scripts/dsh-guard.sh
+  <cmd>` works with no `package.json` (the installer only merges npm aliases when
+  a manifest exists). Don't let a C/C++/Go repo degrade to "manual gate."
 
 **执行顺序**: `TASK-001` → `TASK-002`
 

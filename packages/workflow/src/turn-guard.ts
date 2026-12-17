@@ -236,15 +236,23 @@ function turnEventCount(events: readonly unknown[] | undefined, turn: number): n
 export function evidenceText(files: string[], attempt: number): string {
   const names = files.slice(0, 3).map(file => `\`${file}\``).join(', ')
   const where = names === '' ? '有未提交改动' : `未提交改动（${names}）`
+  // Handling guidance (backflow D9 · Octop 4×): the guard watches the plan's
+  // tree; parallel worktrees and sibling workflows leave WIP there that this
+  // session never touched. Teach the exit instead of letting agents chase the
+  // noise — "fix" a file you never opened and you break someone else's work.
+  const notMine =
+    '若这些变更非本会话所出（并行 worktree / 兄弟工作流的 WIP）：git status 核实非你所改后，一行声明跳过即可——不要去「修」没碰过的文件。'
   if (attempt > 1) {
     return [
       `PlanRun 回合守卫（第二次）—— ${where}，依然没有成功 verify 印记盖住当前工作区。`,
       '现在跑一条命令证明它（plan 的 VERIFY 命令或最小的测试），或一行说清卡在哪、没验到什么，然后收尾。',
+      notMine,
     ].join(' ')
   }
   return [
     `PlanRun 回合守卫 —— ${where}，但最后一次成功 verify 的印记盖不到当前工作区。`,
     '先跑 `pnpm run task-verify`（验收绿后守卫自动写 verify 印记）或 plan 的 VERIFY 命令再收尾；确实没法验证就用一行说明无法验证的是什么。',
+    notMine,
   ].join(' ')
 }
 
