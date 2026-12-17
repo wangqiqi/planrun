@@ -697,6 +697,25 @@ retro_gate() {
   return 0
 }
 
+# (T8 · DLTM seventh-batch TASK-006) verify 窗口冻结：验收运行期间工作区被改
+# → 本轮结果作废。实证：task-verify 重跑的是全新 pytest 进程，collection 阶段
+# 扫全树——验收跑到一半预写进树的新测试文件会被收进来，整轮红，烧了 12 分钟。
+# 互斥锁只防「并发 task-verify」，防不住「验收窗口里的手」。非 git 项目检测
+# 不了 → 静默跳过（与印记同款降级）；DSH_GUARD_DRIFT_CHECK=false 可关（验收
+# 命令本身会改 tracked 产物且非确定性时）。
+acceptance_drift_guard() { # <before_hash> <git_root>
+  local before="$1" root="$2" after
+  [[ -n "$before" ]] || return 0
+  [[ "${DSH_GUARD_DRIFT_CHECK:-true}" == "true" ]] || return 0
+  after="$(verify_stamp_hash "$root" 2>/dev/null || true)"
+  if [[ "$after" != "$before" ]]; then
+    echo "FAIL: 工作区在验收期间移动了——本轮结果作废，请重跑" >&2
+    echo "      （verify 窗口冻结纪律：验收期间别写新文件；下一任务的预写放树外。确属验收命令改动产物：DSH_GUARD_DRIFT_CHECK=false）" >&2
+    return 1
+  fi
+  return 0
+}
+
 task_verify() {
   local id="${1:-$(plan_active)}"
   local acc loc acc_cmd rc
@@ -759,6 +778,11 @@ task_verify() {
     # failing statement would abort the whole script, and `if ! cmd; return $?`
     # would hand back the *inverted* 0). Non-zero acceptance stops before the
     # retro gate — no retro is recorded for a task that failed.
+    local drift_root="" drift_before=""
+    drift_root="$(verify_stamp_git_root 2>/dev/null || true)"
+    if [[ -n "$drift_root" && "${DSH_GUARD_DRIFT_CHECK:-true}" == "true" ]]; then
+      drift_before="$(verify_stamp_hash "$drift_root" 2>/dev/null || true)"
+    fi
     rc=0
     run_acceptance "$acc_cmd" || rc=$?
     if [[ "$rc" -eq 124 ]]; then
@@ -769,6 +793,7 @@ task_verify() {
     if [[ "$rc" -ne 0 ]]; then
       return "$rc"
     fi
+    acceptance_drift_guard "$drift_before" "$drift_root" || return 1
     rc=0
     revert_check "$id" || rc=$?
     if [[ "$rc" -ne 0 ]]; then

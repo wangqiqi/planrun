@@ -826,6 +826,45 @@ EOF
   else
     fail "T9 未声明：rc=${rc} out=${out}"
   fi
+
+  # 20) 验收窗口漂移（T8 · DLTM seventh-batch）：验收命令运行中写了文件 →
+  # 指纹前后不一 → 本轮作废；DSH_GUARD_DRIFT_CHECK=false 可豁免。
+  local drepo="$TMP/harden-drift-repo"
+  mkdir -p "$drepo/.growing"
+  git -C "$drepo" init -q
+  git -C "$drepo" config user.email t@planrun.local
+  git -C "$drepo" config user.name fixture
+  # 验收命令的 cwd 是 $ROOT（guard 所在仓）——fixture 里它与 plan 仓分离，
+  # 所以用绝对路径写进 $drepo，漂移检测才看得见（也绝不污染 planrun 仓）。
+  # 非引号 heredoc：让 $drepo 展开。
+  cat >"$drepo/.growing/plan.md" <<EOF
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H12 -->
+<!-- SPRINT_STATUS: active -->
+<!-- ACTIVE: TASK-001 -->
+<!-- VERIFY: pnpm run verify -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | drift | P0 | 🔧 | bash -c "echo probe > $drepo/drift-probe.txt" | x |
+
+**执行顺序**: \`TASK-001\`
+EOF
+  git -C "$drepo" add -A
+  git -C "$drepo" commit -qm base
+  out="$(DSH_GROWTH_PLAN="$drepo/.growing/plan.md" DSH_GUARD_RETRO_GATE=false "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"验收期间移动"* ]]; then
+    pass "验收窗口漂移：验收中写文件 → 本轮作废（T8）"
+  else
+    fail "验收窗口漂移未拦：rc=${rc} out=${out}"
+  fi
+  out="$(DSH_GUARD_DRIFT_CHECK=false DSH_GROWTH_PLAN="$drepo/.growing/plan.md" DSH_GUARD_RETRO_GATE=false "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
+    pass "DSH_GUARD_DRIFT_CHECK=false 豁免生效（T8）"
+  else
+    fail "漂移豁免不生效：rc=${rc} out=${out}"
+  fi
 }
 
 doctor_project() { # doctor_project <name> — fresh temp project with a real install
