@@ -37,8 +37,9 @@
  *                           [--reference-version x.y.z] [--no-profile]
  */
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { basename, dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   PLAN_TEMPLATE_SCHEMA,
   TRACKED_FILES,
@@ -475,6 +476,179 @@ export function checkRepoDrift(projectRoot, { noProfile, env = process.env } = {
 
 /* --------------------------------------------------------------------- run */
 
+/* ------------------------------------------- runtime health (backflow E1/E2/E4) */
+
+/**
+ * One drift-capable health probe, three sibling-project lessons:
+ *  - E1 plugin import smoke (sais SPRINT-DSH-BRIDGE-TURN-TASK-003): a cordis
+ *    plugin load failure is SILENT — boot looks green while the tool surface
+ *    quietly shrinks (48 vs 51). Triage order: count the surface → import
+ *    smoke → suspect product code last. Doctor runs the smoke itself.
+ *  - E2 dangling symlinks (DLTM: the same runner crash three times — v2.15.0,
+ *    fifth batch, seventh batch): gitignored runtime artifacts (lib/, hooks,
+ *    .growing mirrors) don't survive `git worktree add`; every new worktree
+ *    re-hit the dangling symlink. One scan turns that into a command.
+ *  - E4 flat retros residue (vlinker lost an original retro to a cross-sprint
+ *    id collision): a flat retros/<id>.md whose ledger entry belongs to an
+ *    older sprint than the plan is next-sprint collision bait. T7 blocks it
+ *    at task-verify; doctor warns early.
+ */
+export function checkRuntimeHealth(projectRoot, { planFile, reference }) {
+  const problems = []
+  const notes = []
+
+  // E2: dangling symlinks (bounded walk; node_modules/.git/.pnpm-store
+  // skipped — package-manager territory: a missing node_modules is
+  // checkPackages' job, and store-internal links are `pnpm store prune`'s).
+  const dangling = []
+  const walkLinks = (dir, depth) => {
+    if (depth > 6 || dangling.length >= 8) return
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === '.pnpm-store') continue
+      const full = join(dir, entry.name)
+      if (entry.isSymbolicLink()) {
+        let targetOk = true
+        try {
+          statSync(full)
+        } catch {
+          targetOk = false
+        }
+        if (!targetOk) dangling.push(full.slice(projectRoot.length + 1))
+        continue
+      }
+      if (entry.isDirectory()) walkLinks(full, depth + 1)
+    }
+  }
+  walkLinks(projectRoot, 0)
+  if (dangling.length) problems.push(`dangling symlinks: ${dangling.join(', ')}`)
+
+  // E1: plugin import smoke (needs the reference source tree).
+  if (reference) {
+    const entry = join(reference.dir, 'packages/workflow/lib/index.js')
+    if (existsSync(entry)) {
+      try {
+        execFileSync(
+          process.execPath,
+          [
+            '--input-type=module',
+            '-e',
+            `const m = await import(${JSON.stringify(pathToFileURL(entry).href)}); if (typeof m.apply !== "function") { console.error("no apply export"); process.exit(2) }`,
+          ],
+          { stdio: 'pipe', timeout: 30_000 },
+        )
+        notes.push('plugin import smoke OK (boot green ≠ plugin alive: triage = count surface → import smoke → suspect code)')
+      } catch (error) {
+        problems.push(`workflow plugin import smoke failed: ${String(error?.message ?? error).slice(0, 140)}`)
+      }
+    }
+  }
+
+  // E4: flat retros that COLLIDE with current-sprint task ids — the vlinker
+  // shape exactly: retros/<id>.md holds an older sprint's retro while the
+  // current plan still uses that id. Old-sprint retros for ids the current
+  // plan no longer uses are history, not collision; they stay quiet.
+  const growthDir = join(projectRoot, '.growing')
+  const retrosDir = join(growthDir, 'learn', 'retros')
+  const ledgerPath = join(growthDir, 'learn', 'lessons.jsonl')
+  let planSprint = ''
+  const currentTaskIds = new Set()
+  if (planFile && existsSync(planFile)) {
+    const planText = readFileSync(planFile, 'utf8')
+    const match = /<!--\s*SPRINT:\s*([^>]+?)\s*-->/.exec(planText)
+    planSprint = (match?.[1] ?? '').trim()
+    for (const line of planText.split('\n')) {
+      const idMatch = /^\|\s*\*{0,2}([A-Z]+-[0-9]+)\*{0,2}\s*\|/.exec(line)
+      if (idMatch) currentTaskIds.add(idMatch[1])
+    }
+  }
+  if (planSprint && existsSync(ledgerPath) && existsSync(retrosDir)) {
+    const sprintById = new Map()
+    for (const line of readFileSync(ledgerPath, 'utf8').split('\n')) {
+      const trimmed = line.trim()
+      if (!trimmed) continue
+      try {
+        const entry = JSON.parse(trimmed)
+        if (entry && typeof entry.id === 'string' && entry.sprint && !sprintById.has(entry.id)) {
+          sprintById.set(entry.id, entry.sprint)
+        }
+      } catch {
+        /* bad line: skip (ledger reader parity) */
+      }
+    }
+    const stale = []
+    for (const name of readdirSync(retrosDir)) {
+      if (!name.endsWith('.md')) continue
+      const id = basename(name, '.md')
+      if (!currentTaskIds.has(id)) continue // id no longer in use: history, not collision
+      const sprint = sprintById.get(id)
+      if (sprint && sprint !== planSprint) stale.push(`${name} (${sprint} ≠ ${planSprint})`)
+    }
+    if (stale.length) {
+      problems.push(`stale flat retros from an older sprint: ${stale.slice(0, 5).join(', ')}${stale.length > 5 ? ` (+${stale.length - 5})` : ''}`)
+    }
+  }
+
+  if (problems.length) {
+    return drift(
+      'runtime-health',
+      'runtime health',
+      problems.join(' · '),
+      'fix = repair/remove dangling symlinks (worktree bootstrap: re-link runtime artifacts); plugin smoke failure = re-run install-planrun.sh; stale retros = move to retros/archive-pre-<sprint>/',
+    )
+  }
+  return ok('runtime-health', 'runtime health', notes.length ? notes.join(' · ') : 'no dangling symlinks · no stale retros')
+}
+
+/**
+ * E3 (sais full-census TASK-008): verification assets no acceptance cell
+ * names. Doctor reports the blind spots; HUMANS decide wiring vs deliberate
+ * layering (sais: 183 wired + 23 registered exemptions — the registry is a
+ * human decision, and the census must reuse the gate's own vocabulary, which
+ * here is "the plan names the file"). Informational only: never drift.
+ */
+export function checkAcceptanceCoverage(projectRoot, { planFile }) {
+  const testFiles = []
+  const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.next', 'out'])
+  const walkTests = (dir, depth) => {
+    if (depth > 7 || testFiles.length >= 300) return
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      if (SKIP_DIRS.has(entry.name)) continue
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        walkTests(full, depth + 1)
+      } else if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(entry.name) || /^test_[^/]+\.(py|sh)$/.test(entry.name)) {
+        testFiles.push(full)
+      }
+    }
+  }
+  walkTests(projectRoot, 0)
+  if (testFiles.length === 0) {
+    return skip('acceptance-coverage', 'acceptance coverage', 'no test assets found to survey')
+  }
+  const planText = planFile && existsSync(planFile) ? readFileSync(planFile, 'utf8') : ''
+  const uncovered = testFiles.filter((file) => !planText.includes(basename(file)))
+  const detail =
+    `verification assets ${testFiles.length} · unreferenced by acceptance ${uncovered.length}` +
+    (uncovered.length
+      ? ` (e.g. ${uncovered.slice(0, 3).map((f) => f.slice(projectRoot.length + 1)).join(', ')}${uncovered.length > 3 ? ' …' : ''}) — blind spots are for humans to wire or register exemptions`
+      : ' — all wired')
+  return ok('acceptance-coverage', 'acceptance coverage', detail, {
+    uncovered: uncovered.slice(0, 50).map((f) => f.slice(projectRoot.length + 1)),
+  })
+}
+
 export function runDoctor(options = {}) {
   const env = options.env ?? process.env
   const projectRoot = options.project ? resolve(options.project) : findProjectRoot(options.cwd ?? process.cwd())
@@ -514,6 +688,8 @@ export function runDoctor(options = {}) {
     checkLeftover(projectRoot),
     checkPackages(packages, { referenceVersion, manifest }),
     checkRepoDrift(projectRoot, { noProfile: options.noProfile, env }),
+    checkRuntimeHealth(projectRoot, { planFile, reference }),
+    checkAcceptanceCoverage(projectRoot, { planFile }),
   ]
 
   const hasDrift = checks.some((check) => check.status === 'drift')

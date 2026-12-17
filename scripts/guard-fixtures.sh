@@ -901,7 +901,7 @@ case_doctor() {
   echo "==> doctor: 版本漂移体检（干净 + 九类漂移 + 非项目）"
   local dir json
 
-  # 1) 干净安装：exit 0，且 --json 的四项检查一致
+  # 1) 干净安装：exit 0，且 --json 报告与文本版一致（数量对得上、无漂移）
   dir="$(doctor_project clean)"
   if [[ ! -f "$dir/.growing/.planrun-manifest.json" ]]; then
     fail "doctor clean: 安装没写出版本清单"
@@ -914,16 +914,22 @@ case_doctor() {
       pass "doctor clean: exit 0（无漂移）"
     fi
     json="$(node "$ROOT/scripts/planrun-doctor.mjs" --project "$dir" --source "$ROOT" --no-profile --json 2>&1)"
-    if printf '%s' "$json" | node -e '
+    if printf '%s' "$json" | OUT_TEXT="$OUT" node -e '
         let raw = ""
         process.stdin.on("data", (chunk) => { raw += chunk })
         process.stdin.on("end", () => {
           const report = JSON.parse(raw)
           if (report.exitCode !== 0) throw new Error(`exitCode ${report.exitCode}`)
-          if (!Array.isArray(report.checks) || report.checks.length !== 6) throw new Error("checks != 6")
+          if (!Array.isArray(report.checks) || report.checks.length === 0) throw new Error("checks 为空")
+          if (report.checks.some((check) => check.status === "drift")) throw new Error("干净安装却报漂移")
+          const text = process.env.OUT_TEXT || ""
+          const m = text.match(/无漂移 · (\d+) 项通过 · (\d+) 项跳过/)
+          if (!m) throw new Error("文本输出里没有「无漂移」计数")
+          const total = Number(m[1]) + Number(m[2])
+          if (total !== report.checks.length) throw new Error(`文本 ${total} 项 ≠ JSON ${report.checks.length} 项`)
         })
       '; then
-      pass "doctor clean: --json 输出 6 项检查 · exitCode 0"
+      pass "doctor clean: --json 报告与文本版一致（无漂移）· exitCode 0"
     else
       fail "doctor clean: --json 输出不可用"
       echo "$json" >&2
