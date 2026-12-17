@@ -1,5 +1,24 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Acceptance hardening absorbed from code-sop-team's `sop_gate`** — three borrowed robustness
+  rules for the guard gates, each with a `guard-fixtures.sh hardening` regression (7 cases):
+  - **Acceptance timeout + process-group kill** — acceptance/fallback/VERIFY run under
+    `DSH_GUARD_TIMEOUT` (default 600s · 0 = unlimited · cap 86400s). A hung command (watch mode,
+    interactive prompt, dead loop) now FAILs instead of holding the guard forever; node spawns in
+    its own process group and SIGKILLs the tree on timeout, degrading loudly (declared, never
+    silent) when neither node nor system `timeout` exists. `task-verify` prints its protection
+    state up front — a degraded gate says so and never claims a closed loop.
+  - **task-verify mutex lock** — the revert check's stash/pop dance can no longer run concurrently
+    with itself: `mkdir` atomic lock next to the plan, `owner.json` pid+ts, wait at most
+    `DSH_GUARD_LOCK_WAIT` (default 5s) then fail-closed; locks untouched past `2×timeout+120s`
+    self-clear as crashed-process leftovers.
+  - **Zero-row fail-closed** — `plan-check` FAILs a TASK table with no data rows (a parse failure
+    must never read as completion); a closed sprint's emptied table WARNs instead.
+
 ## [1.11.0] - 2026-12-02
 
 ### Changed

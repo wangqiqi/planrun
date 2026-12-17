@@ -114,11 +114,19 @@ A green `TASK-*` acceptance is not the end of the task:
 - **Budget & safety** — at most 2 steers per `session:turn`, the second worded harder; an unchanged fingerprint state is a no-op (no repeat nag for the same state); the guard never throws — worst case it warns once.
 - **Troubleshooting** — compare `pnpm run fingerprint` against the stamp's `hash`; re-stamp after a green verify (or `pnpm run verify-stamp`).
 
+## Acceptance hardening (absorbed from code-sop-team's `sop_gate`)
+
+- **Acceptance timeout** — acceptance/fallback/VERIFY commands all run under `DSH_GUARD_TIMEOUT` (default 600s · 0 = unlimited · cap 86400s). A timeout is a FAIL (internal rc=124 mapped to exit 1, naming "suspected watch/interactive/dead-loop") — it never hangs the guard; a branch with no exit is the same class of bug as the sprints 62/63 steer loop. Implementation: node spawns in its own process group and `SIGKILL`s the whole tree on timeout; without node it falls back to system `timeout` (tree-kill impossible — declared); without either it runs unprotected with a WARN. **Degradation is always declared**: `task-verify` prints `保护: exec=… revert=… heuristics=… timeout=…` up front and never claims a closed loop it does not have.
+- **task-verify mutex lock** — the revert check stashes/pops the working tree, so two concurrent task-verifies would interleave their stashes and corrupt it. `mkdir` atomic lock (`.task-verify.lock/owner.json` next to the plan, carrying pid+ts); wait at most `DSH_GUARD_LOCK_WAIT` (default 5s), then **fail-closed**; a lock untouched for `2×timeout+120s` is a crashed-process leftover and is cleared automatically.
+- **Zero-row fail-closed** — `plan-check` on a TASK table with no data rows at all → **FAIL** (a parse failure must never read as completion); a closed sprint's table may legitimately be emptied (history lives in the archive mirror) → WARN.
+
 ## Environment
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `DSH_GROWTH_PLAN` | — | Override plan path |
+| `DSH_GUARD_TIMEOUT` | `600` | Acceptance/VERIFY timeout in seconds (0 = unlimited · cap 86400); timeout fails and kills the process tree |
+| `DSH_GUARD_LOCK_WAIT` | `5` | task-verify mutex wait in seconds; lock held → fail-closed |
 | `DSH_GUARD_HEURISTICS` | `true` | Fallback when acceptance is descriptive |
 | `DSH_GUARD_FALLBACK_VERIFY` | `./scripts/verify-planrun.sh` | Fallback script |
 | `DSH_GUARD_REVERT_CHECK` | off | `1`/`true`: after a green acceptance, stash and re-run VERIFY; it must go red, still green → FAIL (fake-green prevention) |

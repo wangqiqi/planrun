@@ -56,7 +56,13 @@
 #                  templates/growth/ (source-repo marker), before any write,
 #                  and plain seeding (no --copy-plan) still passes
 #
-# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|verify-stamp|install-fuse|all]
+#   hardening   absorbed from code-sop-team's sop_gate: a hung acceptance
+#                  (watch/interactive/dead-loop) must FAIL via DSH_GUARD_TIMEOUT
+#                  + process-group kill instead of holding the guard forever;
+#                  concurrent task-verify is mutex'd (stale locks self-clear);
+#                  a plan with zero task rows must not read as complete
+#
+# Usage: bash scripts/guard-fixtures.sh [bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|verify-stamp|install-fuse|hardening|all]
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -432,6 +438,106 @@ EOF
     pass "裸 closed 文面 plan-check 放行（rc=0）"
   else
     fail "裸 closed 被误拦：rc=${rc} 输出：$out"
+  fi
+}
+
+# ------------------------------------------------------------ hardening ---
+# Absorbed from code-sop-team's sop_gate: a hung acceptance (watch mode,
+# interactive prompt, dead loop) must FAIL via DSH_GUARD_TIMEOUT + process-group
+# kill instead of holding the guard forever — a branch with no exit is the same
+# class of bug as the sprints 62/63 steer loop. Concurrent task-verifies are
+# mutex'd (stale locks self-clear); a plan with zero task rows must not read
+# as complete; degraded gates declare their protection state up front.
+case_hardening() {
+  echo "==> hardening: 验收超时 · task-verify 锁 · 零行 fail-closed（借鉴 code-sop-team）"
+  local plan="$TMP/harden.md" good="$TMP/harden-good.md" empty="$TMP/harden-empty.md"
+  local out rc lockdir
+  cat >"$plan" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H -->
+<!-- SPRINT_STATUS: active -->
+<!-- ACTIVE: TASK-001 -->
+
+| ID | Task | Priority | Status | Acceptance | Target |
+|----|------|----------|--------|------------|--------|
+| TASK-001 | hang | P0 | 🔧 | bash -c "sleep 30" | x |
+EOF
+  sed 's/bash -c "sleep 30"/bash -c "exit 0"/' "$plan" >"$good"
+
+  # 1) 超时：DSH_GUARD_TIMEOUT=2 对 30s sleep → 判失败，不挂死。
+  out="$(DSH_GROWTH_PLAN="$plan" DSH_GUARD_TIMEOUT=2 DSH_GUARD_RETRO_GATE=false "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"未退出"* ]]; then
+    pass "验收超时判失败（rc=${rc} · 点名「未退出」）"
+  else
+    fail "超时未拦截：rc=${rc} out=${out}"
+  fi
+
+  # 2) 保护声明：开场即打，降级不谎称闭环。
+  if [[ "$out" == *"保护:"* ]]; then
+    pass "task-verify 开场声明保护状态"
+  else
+    fail "缺保护状态声明：$out"
+  fi
+
+  # 3) 非法 DSH_GUARD_TIMEOUT → WARN + 回落 600，不拦健康验收。
+  out="$(DSH_GROWTH_PLAN="$good" DSH_GUARD_TIMEOUT=abc DSH_GUARD_RETRO_GATE=false "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 && "$out" == *"不是非负整数"* ]]; then
+    pass "非法超时 WARN 回落默认 600s"
+  else
+    fail "非法超时未处理：rc=${rc} out=${out}"
+  fi
+
+  # 4) 锁互斥：持有新锁 → 第二个并发验收 fail-closed。
+  lockdir="$(dirname "$plan")/.task-verify.lock"
+  mkdir -p "$lockdir"
+  printf '{"pid":999999,"ts":%s}\n' "$(date +%s)" >"$lockdir/owner.json"
+  out="$(DSH_GROWTH_PLAN="$plan" DSH_GUARD_LOCK_WAIT=1 DSH_GUARD_RETRO_GATE=false "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"锁被另一进程持有"* ]]; then
+    pass "task-verify 互斥锁 fail-closed（并发第二验收 FAIL）"
+  else
+    fail "锁互斥未生效：rc=${rc} out=${out}"
+  fi
+  rm -rf "$lockdir"
+
+  # 5) 过期锁（> 过期阈值）→ 自动清理后照常验收。
+  mkdir -p "$lockdir"
+  printf '{"pid":999999,"ts":%s}\n' "$(( $(date +%s) - 99999 ))" >"$lockdir/owner.json"
+  out="$(DSH_GROWTH_PLAN="$good" DSH_GUARD_LOCK_WAIT=1 DSH_GUARD_RETRO_GATE=false "$BASH_BIN" "$GUARD" task-verify TASK-001 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 && "$out" == *"清理过期"* ]]; then
+    pass "过期锁自动清理后照常验收"
+  else
+    fail "过期锁未清理：rc=${rc} out=${out}"
+  fi
+  rm -rf "$lockdir"
+
+  # 6) 零行 TASK 表 → plan-check FAIL（fail-closed：解析失败不得当作完成）。
+  cat >"$empty" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H2 -->
+<!-- SPRINT_STATUS: active -->
+EOF
+  out="$(DSH_GROWTH_PLAN="$empty" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -ne 0 && "$out" == *"没有任何数据行"* ]]; then
+    pass "零行 TASK 表 → plan-check FAIL（fail-closed）"
+  else
+    fail "零行未拦截：rc=${rc} out=${out}"
+  fi
+
+  # 7) 已闭合 + 零行 → WARN 放行（历史由归档镜像承载，不算失败）。
+  cat >"$empty" <<'EOF'
+<!-- PLANNING: false -->
+<!-- PLAN_APPROVED: 2026-12-17 -->
+<!-- SPRINT: SPRINT-H3 -->
+<!-- SPRINT_STATUS: closed -->
+<!-- LAST_DONE: TASK-001 -->
+EOF
+  out="$(DSH_GROWTH_PLAN="$empty" "$BASH_BIN" "$GUARD" plan-check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" -eq 0 && "$out" == *"TASK 表无数据行"* ]]; then
+    pass "已闭合零行 → WARN 放行（不误伤收口）"
+  else
+    fail "已闭合零行处理错误：rc=${rc} out=${out}"
   fi
 }
 
@@ -1191,11 +1297,13 @@ EOF
     fail "fake-green: 判假绿吞了改动（lib.js=$(cat "$dir/lib.js" 2>/dev/null)）"
   fi
 
-  # 3) 默认关：不设开关时行为与旧版一致（永不 stash）
+  # 3) 默认关：不设开关时行为与旧版一致（永不 stash）。
+  # 「无 revert 行为」的代理指标要排除开场保护声明行 —— 那行的 `revert=off`
+  # 是配置声明，不是 revert 跑了。
   mk_green_repo off fake
   FIX_REVERT= FIX_REVERT_ROOT=
   run_guard "$plan" task-verify
-  if [[ "$RC" -eq 0 && "$OUT" != *"revert"* ]]; then
+  if [[ "$RC" -eq 0 && "$(grep -v '^保护:' <<<"$OUT")" != *"revert"* ]]; then
     pass "fake-green: 默认关闭 → 无 revert 行为（rc=0）"
   else
     fail "fake-green: 默认应关闭（rc=${RC}）：$OUT"
@@ -1426,6 +1534,7 @@ case "${MODE}" in
   fake-green) case_fake_green ;;
   verify-stamp) case_verify_stamp ;;
   install-fuse) case_install_fuse ;;
+  hardening) case_hardening ;;
   all)
     case_bad_plan
     case_fallback_fail
@@ -1440,9 +1549,10 @@ case "${MODE}" in
     case_fake_green
     case_verify_stamp
     case_install_fuse
+    case_hardening
     ;;
   *)
-    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|verify-stamp|install-fuse|all）" >&2
+    echo "Unknown mode: ${MODE}（bad-plan|fallback-fail|backtick-acc|parity|doctor|table-shape|path-canon|lessons|retro-gate|next-inject|fake-green|verify-stamp|install-fuse|hardening|all）" >&2
     exit 2
     ;;
 esac

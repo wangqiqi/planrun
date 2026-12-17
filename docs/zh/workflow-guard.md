@@ -105,11 +105,19 @@ node scripts/run-bash.mjs scripts/dsh-guard.sh gate-check
 - **预算与安全** — 每 `session:turn` 至多 2 条 steer，第二条语气更硬；指纹状态未变化时 no-op（同一状态不重复唠叨）；守卫永不抛错 —— 最坏只 warn 一次。
 - **排查** — `pnpm run fingerprint` 输出与印记 `hash` 对比；绿色 verify 后补戳（或 `pnpm run verify-stamp`）。
 
+## 验收加固（借鉴 code-sop-team `sop_gate`）
+
+- **验收超时** — 验收/回退/VERIFY 命令都套 `DSH_GUARD_TIMEOUT`（默认 600s · 0=不限 · 上限 86400s）。超时 = 判失败（rc=124 映射为 FAIL，点名「疑似 watch/交互/死循环」），绝不挂死守卫——没有出口的分支和 62/63 期的 steer 死循环是同一类病。实现上 node 以独立进程组 spawn，超时 `SIGKILL` 整棵进程树；无 node 退系统 `timeout`（杀不了树，降级声明）；两者皆无 → 不带超时运行并 WARN 声明。**降级必声明，不谎称闭环**：`task-verify` 开场打印 `保护: exec=… revert=… heuristics=… timeout=…`。
+- **task-verify 互斥锁** — 回退检查要 stash/pop 工作区，两个并发 task-verify 会交错 stash 损坏工作区。`mkdir` 原子锁（plan 旁 `.task-verify.lock/owner.json` 记 pid+ts），等待至多 `DSH_GUARD_LOCK_WAIT`（默认 5s）后 **fail-closed**；超过 `2×timeout+120s` 未见更新的锁判为进程崩溃残留，自动清理。
+- **零行 fail-closed** — `plan-check` 遇 TASK 表没有任何数据行 → **FAIL**（解析失败不得当作完成）；已闭合 sprint 的表可合法清空（历史由归档镜像承载）→ WARN 放行。
+
 ## 环境变量
 
 | 变量 | 默认 | 含义 |
 |------|------|------|
 | `DSH_GROWTH_PLAN` | — | 覆盖 plan 路径 |
+| `DSH_GUARD_TIMEOUT` | `600` | 验收/VERIFY 超时秒数（0=不限 · 上限 86400）；超时判失败并杀进程树 |
+| `DSH_GUARD_LOCK_WAIT` | `5` | task-verify 互斥锁等待秒数；锁占用 fail-closed |
 | `DSH_GUARD_HEURISTICS` | `true` | 描述性验收时回退 |
 | `DSH_GUARD_FALLBACK_VERIFY` | `./scripts/verify-planrun.sh` | 回退脚本 |
 | `DSH_GUARD_REVERT_CHECK` | 关 | `1`/`true`：验收绿后 stash 重跑 VERIFY，必须转红，仍绿 → FAIL（防假绿） |

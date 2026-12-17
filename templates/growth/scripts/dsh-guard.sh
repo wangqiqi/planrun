@@ -33,6 +33,22 @@ REVERT_GIT_ROOT="${DSH_GUARD_REVERT_ROOT:-$ROOT}"
 # moved on without a successful verify in between. DSH_GUARD_STAMP_ROOT points
 # fixtures at a temp repo; the default is the git root containing the plan.
 STAMP_GIT_ROOT="${DSH_GUARD_STAMP_ROOT:-}"
+# Acceptance/VERIFY timeout (absorbed from code-sop-team's sop_gate: a hung
+# acceptance — watch mode, an interactive prompt, a dead loop — must never
+# hold the guard forever; a branch with no exit is the same class of bug as
+# the sprints 62/63 steer loop). Default 600s · 0 = unlimited · cap 86400s ·
+# non-integer → WARN + default. Timeout rc is 124 (GNU timeout's code), and
+# callers map it to a FAIL — never to a pass.
+VERIFY_TIMEOUT_RAW="${DSH_GUARD_TIMEOUT:-600}"
+MAX_VERIFY_TIMEOUT=86400
+# task-verify mutex: revert_check stashes/pops the working tree, so two
+# concurrent task-verifies would interleave their stashes and corrupt it.
+# mkdir is the atomic primitive; owner.json carries pid + ts; a lock held
+# past the stale horizon is a crashed-process leftover and gets cleared.
+# Fail-closed: wait at most DSH_GUARD_LOCK_WAIT (default 5s), then FAIL.
+LOCK_STALE_FLOOR=120
+LOCK_DEFAULT_WAIT="${DSH_GUARD_LOCK_WAIT:-5}"
+[[ "$LOCK_DEFAULT_WAIT" =~ ^[0-9]+$ ]] || LOCK_DEFAULT_WAIT=5
 if command -v sha256sum >/dev/null 2>&1; then
   SHA256_BIN="sha256sum"
 else
@@ -213,6 +229,22 @@ plan_check() {
       fails=$((fails + 1))
     fi
   fi
+  # Fail-closed on an empty TASK table (absorbed from code-sop-team's exit
+  # gate: "解析不到任务直接 FAIL"). A plan whose task rows all vanished must
+  # not read as "nothing pending = complete". Closed sprints may legitimately
+  # carry an emptied table (history lives in the archive mirror) → WARN.
+  local task_rows
+  task_rows="$(grep -cE '^\| \*{0,2}[A-Z]+-[0-9]+\*{0,2} \|' "$PLAN" 2>/dev/null || true)"
+  task_rows="${task_rows:-0}"
+  if [[ "$task_rows" -eq 0 ]]; then
+    if plan_sprint_appears_closed; then
+      echo "WARN: TASK 表无数据行（sprint 已闭合 —— 历史由归档镜像承载）"
+      issues=$((issues + 1))
+    else
+      echo "FAIL: TASK 表没有任何数据行 —— 解析失败不得当作完成（fail-closed）"
+      fails=$((fails + 1))
+    fi
+  fi
   if plan_sprint_appears_closed; then
     local unchecked pending_tasks
     unchecked="$(plan_done_when_unchecked)"
@@ -259,7 +291,7 @@ run_fallback_verify() {
   if [[ -f "$ROOT/$script" ]]; then
     echo "==> heuristics fallback: $FALLBACK_VERIFY"
     cd "$ROOT"
-    "$BASH_BIN" "$script"
+    run_with_timeout "\"$BASH_BIN\" \"$script\""
     return $?
   fi
   local verify_cmd
@@ -267,8 +299,7 @@ run_fallback_verify() {
   if [[ -n "$verify_cmd" && "$verify_cmd" != "$FALLBACK_VERIFY" ]]; then
     echo "==> heuristics fallback: $verify_cmd"
     cd "$ROOT"
-    # shellcheck disable=SC2086
-    eval "$verify_cmd"
+    run_with_timeout "$verify_cmd"
     return $?
   fi
   # 2 = nothing to run, distinct from 1 = a fallback ran and failed.
@@ -299,8 +330,125 @@ run_acceptance() {
   fi
   echo "==> Running acceptance command: $command"
   cd "$ROOT"
+  run_with_timeout "$command"
+}
+
+# -- acceptance timeout + process-group kill ---------------------------------
+#
+# Node wrapper: spawn in a NEW process group (detached) so the timeout can
+# SIGKILL the whole tree — acceptance commands fork watchers/subshells that a
+# bare kill would orphan. Exit 124 on timeout (GNU timeout's code). The
+# wrapper degrades loudly, never silently: no node → system `timeout` (tree
+# kill not possible, declared); neither → run unprotected with a WARN.
+GUARD_TIMEOUT_JS='
+const { spawn } = require("node:child_process")
+const secs = Number(process.argv[1])
+const cmd = process.argv[2]
+const child = spawn(cmd, { shell: true, detached: true, stdio: "inherit" })
+let killed = false
+const timer = setTimeout(() => {
+  killed = true
+  try { process.kill(-child.pid, "SIGKILL") } catch {}
+}, secs * 1000)
+child.on("error", () => { clearTimeout(timer); process.exit(127) })
+child.on("exit", () => { clearTimeout(timer); process.exit(killed ? 124 : (child.exitCode ?? 1)) })
+'
+
+guard_timeout_secs() {
+  local raw="$VERIFY_TIMEOUT_RAW"
+  if [[ -z "$raw" ]]; then
+    echo 600
+    return 0
+  fi
+  if ! [[ "$raw" =~ ^[0-9]+$ ]]; then
+    echo "WARN: DSH_GUARD_TIMEOUT=${raw} 不是非负整数，使用默认 600s" >&2
+    echo 600
+    return 0
+  fi
+  if (( raw > MAX_VERIFY_TIMEOUT )); then
+    echo "WARN: DSH_GUARD_TIMEOUT=${raw} 超过上限 ${MAX_VERIFY_TIMEOUT}s，已钳制" >&2
+    echo "$MAX_VERIFY_TIMEOUT"
+    return 0
+  fi
+  echo "$raw"
+}
+
+run_with_timeout() { # <command text> — DSH_GUARD_TIMEOUT protection; 0 = unlimited
+  local cmd="$1" secs rc=0
+  secs="$(guard_timeout_secs)"
+  if (( secs <= 0 )); then
+    # shellcheck disable=SC2086
+    eval "$cmd" || rc=$?
+    return "$rc"
+  fi
+  if command -v node >/dev/null 2>&1; then
+    node -e "$GUARD_TIMEOUT_JS" "$secs" "$cmd" || rc=$?
+    return "$rc"
+  fi
+  if command -v timeout >/dev/null 2>&1; then
+    echo "WARN: 未找到 node — 改用系统 timeout（无法杀进程树，降级已声明）" >&2
+    timeout -k 5 "$secs" bash -c "$cmd" || rc=$?
+    return "$rc"
+  fi
+  echo "WARN: 超时保护不可用（node 与 timeout 均缺失）—— 验收不带超时运行，降级已声明" >&2
   # shellcheck disable=SC2086
-  eval "$command"
+  eval "$cmd" || rc=$?
+  return "$rc"
+}
+
+# -- task-verify mutex lock (absorbed from code-sop-team's sop_gate) ---------
+
+task_lock_dir() {
+  printf '%s' "$(dirname "$PLAN")/.task-verify.lock"
+}
+
+task_lock_stale_secs() {
+  local t=$(( $(guard_timeout_secs) * 2 + 120 ))
+  (( t < LOCK_STALE_FLOOR )) && t=$LOCK_STALE_FLOOR
+  echo "$t"
+}
+
+clear_stale_task_lock() {
+  local lock="$1" owner ts now
+  owner="$lock/owner.json"
+  # A lock without owner.json is a half-created dir (microsecond window) or
+  # hand-placed: never steal it — fail closed and tell the human.
+  [[ -f "$owner" ]] || return 0
+  ts="$(sed -nE 's/.*"ts":([0-9]+).*/\1/p' "$owner" | head -1)"
+  now="$(date +%s)"
+  if [[ -n "$ts" ]] && (( now - ts > $(task_lock_stale_secs) )); then
+    echo "WARN: 清理过期 task-verify 锁（持有 > $(task_lock_stale_secs)s，判为进程崩溃残留）" >&2
+    rm -rf "$lock"
+  fi
+}
+
+acquire_task_lock() {
+  local lock attempts=0
+  lock="$(task_lock_dir)"
+  # NOTE: the acquisition attempt must NOT sit in the loop condition — once
+  # we hold the lock, `while ! mkdir` would re-run mkdir, fail on our own
+  # lock, and keep spinning (smoke-tested 2026-12-17). Try inside the body.
+  while :; do
+    if mkdir "$lock" 2>/dev/null || { clear_stale_task_lock "$lock"; mkdir "$lock" 2>/dev/null; }; then
+      printf '{"pid":%s,"ts":%s}\n' "$$" "$(date +%s)" >"$lock/owner.json"
+      return 0
+    fi
+    if (( attempts >= LOCK_DEFAULT_WAIT )); then
+      echo "FAIL: task-verify 锁被另一进程持有（${lock}）—— 验收并发，请稍后重试" >&2
+      echo "      （锁超过 $(task_lock_stale_secs)s 未见更新会自动清理；也可手工删除后重试）" >&2
+      return 1
+    fi
+    sleep 1
+    attempts=$((attempts + 1))
+  done
+}
+
+release_task_lock() {
+  local lock
+  lock="$(task_lock_dir)"
+  rm -f "$lock/owner.json" 2>/dev/null || true
+  rmdir "$lock" 2>/dev/null || true
+  return 0
 }
 
 # Retro gate: acceptance green on a TASK-* is not the end of the task — the
@@ -365,6 +513,15 @@ task_verify() {
   fi
   echo "=== dsh-guard task-verify: ${id} ==="
   echo "plan: $PLAN"
+  # Declare the protection state up front (absorbed from code-sop-team's
+  # preflight discipline: a degraded gate must say so, and never claim a
+  # closed loop it does not have).
+  local t_secs
+  t_secs="$(guard_timeout_secs)"
+  echo "保护: exec=${EXEC_ENABLED} revert=${REVERT_CHECK_ENABLED:-off} heuristics=${HEURISTICS_ENABLED} timeout=$( [[ "$t_secs" -eq 0 ]] && echo 不限 || echo "${t_secs}s" )"
+  # Mutex: revert_check's stash dance must never run concurrently with itself.
+  acquire_task_lock || return 1
+  trap 'release_task_lock' RETURN
   # A missing row used to abort the whole guard with exit 1 and zero output,
   # because the lookup pipeline ran under `set -euo pipefail`.
   if ! plan_task_has_row "$id"; then
@@ -395,6 +552,11 @@ task_verify() {
     # retro gate — no retro is recorded for a task that failed.
     rc=0
     run_acceptance "$acc_cmd" || rc=$?
+    if [[ "$rc" -eq 124 ]]; then
+      echo "FAIL: 验收命令超过 $(guard_timeout_secs)s 未退出 — 判定失败（疑似 watch/交互/死循环）" >&2
+      echo "      确需更长时限: 设 DSH_GUARD_TIMEOUT=<秒>（0=不限，上限 ${MAX_VERIFY_TIMEOUT}）" >&2
+      return 1
+    fi
     if [[ "$rc" -ne 0 ]]; then
       return "$rc"
     fi
@@ -438,6 +600,11 @@ task_verify() {
   else
     rc=$?
   fi
+  if [[ "$rc" -eq 124 ]]; then
+    echo "FAIL: 回退校验超过 $(guard_timeout_secs)s 未退出 — 判定失败（疑似 watch/交互/死循环）" >&2
+    echo "      确需更长时限: 设 DSH_GUARD_TIMEOUT=<秒>（0=不限，上限 ${MAX_VERIFY_TIMEOUT}）" >&2
+    return 1
+  fi
   if [[ "$rc" -eq 2 ]]; then
     echo "SKIP: 验收列为描述性文字，且没有可跑的回退脚本；请 Agent 按列手动执行"
     echo "TIP: plan 验收列优先写 pnpm run verify / bash scripts/... 等可执行命令"
@@ -474,13 +641,18 @@ revert_check() {
     return 0
   fi
   # Subshell: a failing verify must not trip `set -e` and strand the stash.
-  if (cd "$ROOT" && eval "$verify_cmd") >/dev/null 2>&1; then
+  # Timeout-protected: 124 (hung) must never read as "went red".
+  if (cd "$ROOT" && run_with_timeout "$verify_cmd") >/dev/null 2>&1; then
     rc=0
   else
     rc=$?
   fi
   if ! git -C "$REVERT_GIT_ROOT" stash pop >/dev/null 2>&1; then
     echo "FAIL: stash pop 失败 —— 改动可能留在 stash 里（git stash list 查看，手工恢复）"
+    return 1
+  fi
+  if [[ "$rc" -eq 124 ]]; then
+    echo "FAIL: revert 重跑 VERIFY 超过 $(guard_timeout_secs)s 未退出 — 判定失败（疑似 watch/交互/死循环）"
     return 1
   fi
   if [[ "$rc" -eq 0 ]]; then
@@ -621,8 +793,12 @@ run_verify() {
   local rc=0
   # `|| rc=$?` keeps a failing verify from aborting the script under `set -e`
   # before the stamp logic can run; the rc still propagates out of the command.
-  # shellcheck disable=SC2086
-  eval "$verify_cmd" || rc=$?
+  run_with_timeout "$verify_cmd" || rc=$?
+  if [[ "$rc" -eq 124 ]]; then
+    echo "FAIL: VERIFY 超过 $(guard_timeout_secs)s 未退出 — 判定失败（疑似 watch/交互/死循环）" >&2
+    echo "      确需更长时限: 设 DSH_GUARD_TIMEOUT=<秒>（0=不限，上限 ${MAX_VERIFY_TIMEOUT}）" >&2
+    return 1
+  fi
   if [[ "$rc" -eq 0 ]]; then
     # The model may run the plan's VERIFY directly (not via task-verify):
     # a green full verify is exactly what the stamp should record. But only
@@ -731,6 +907,8 @@ Plan 路径（优先级）:
   DSH_GUARD_REVERT_CHECK   关（默认）| 1/true；验收绿后 stash 未提交改动重跑 VERIFY，必须转红，仍绿 → FAIL（测试不保护改动 · 防假绿）
   DSH_GUARD_REVERT_ROOT    revert 检查用的 git 仓库根（默认 guard 所在仓库；fixture 指向临时仓库）
   DSH_GUARD_STAMP_ROOT     verify 印记用的 git 仓库根（默认 plan 所在项目的 git 根；fixture 指向临时仓库）
+  DSH_GUARD_TIMEOUT        验收/VERIFY 超时秒数（默认 600 · 0=不限 · 上限 86400）；超时判失败（疑似 watch/交互/死循环），node 杀进程树，降级显式声明
+  DSH_GUARD_LOCK_WAIT      task-verify 互斥锁等待秒数（默认 5）；锁被占用 fail-closed，过期锁自动清理
 EOF
     ;;
   *)
